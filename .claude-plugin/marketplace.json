@@ -334,6 +334,11 @@
       "name": "sealed-data",
       "source": "./plugins/sealed-data",
       "description": "Moves a directory of sensitive data between environments through a git repository as ONE gpg public-key-encrypted file, so that GitHub and anyone without the key see only a padded opaque blob. A bundled script packs the directory into a deterministic tar, pads it, encrypts it to the recipients' public keys, checks the result byte by byte (one encrypted message, to exactly those recipients, nothing appended) and only then replaces the branch with one parentless commit with a fixed message. Sends over git or the GitHub Git Data API when git push is unavailable, or keeps sealed files in an ordinary repository with a check-git gate for hooks and CI. Opens into tmpfs and stops at once when the secret key is absent. Use for \"暗号化して GitHub に置きたい\", \"別の環境に機微なデータを渡したい\", \"鍵のある環境だけで読めるように\", \"encrypt data before pushing\". Not for distributing keys, deciding whether data may leave an organization (the user decides), committing code (commit-safe) or per-file transparent encryption (git-crypt)."
+    },
+    {
+      "name": "windows-handoff",
+      "source": "./plugins/windows-handoff",
+      "description": "Hands files between WSL and the Windows desktop on the same PC in one step: copy into the Windows Downloads folder (follows a relocated Downloads, never overwrites, clashes become 'name (1).ext'), open a file or URL in the default Windows app or browser, show a file selected in Explorer, list recent downloads, and bring a downloaded file back into WSL. Says when to open in place (edits come back to WSL) versus open a Downloads copy (edits stay on Windows). Triggers on 「Windowsで開いて」「ダウンロードに置いて」「エクスプローラで見せて」「さっきダウンロードしたの取ってきて」. One bash script, tested without touching Windows. WSL only; reaching the work from another device is preview-access's job."
     }
   ]
 }

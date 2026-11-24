@@ -1,0 +1,6 @@
+{
+  "name": "windows-handoff",
+  "description": "Hands files between WSL and the Windows desktop on the same PC in one step: copy into the Windows Downloads folder (follows a relocated Downloads, never overwrites, clashes become 'name (1).ext'), open a file or URL in the default Windows app or browser, show a file selected in Explorer, list recent downloads, and bring a downloaded file back into WSL. Says when to open in place (edits come back to WSL) versus open a Downloads copy (edits stay on Windows). Triggers on 「Windowsで開いて」「ダウンロードに置いて」「エクスプローラで見せて」「さっきダウンロードしたの取ってきて」. One bash script, tested without touching Windows. WSL only; reaching the work from another device is preview-access's job.",
+  "version": "0.1.0",
+  "author": {"name": "dobachi"}
+}

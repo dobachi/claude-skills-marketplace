@@ -1,0 +1,1 @@
+fixture: name has space, ampersand, apostrophe and Japanese
