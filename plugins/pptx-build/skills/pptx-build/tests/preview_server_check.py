@@ -73,10 +73,28 @@ def main():
                                capture_output=True, text=True)
             if "p3 要修正: 矢印の向き" not in r.stdout:
                 bad.append(f"preview_comments.py OUT did not read the server's files: {r.stdout}{r.stderr}")
+            # resolved comments: preview_resolve.py moves the open one into history; the server
+            # keeps a clean history and preview_comments.py lists only open comments
+            r = subprocess.run([sys.executable, os.path.join(A, "preview_resolve.py"), out, "--page", "3",
+                                "--note", "向きを直した"], capture_output=True, text=True)
+            saved = json.load(open(f, encoding="utf-8")) if os.path.isfile(f) else {}
+            h = saved.get("history") or []
+            if r.returncode != 0 or saved.get("comment") or len(h) != 1 or h[0].get("comment") != "矢印の向き" \
+                    or h[0].get("status") != "要修正" or h[0].get("note") != "向きを直した" or not h[0].get("resolved"):
+                bad.append(f"preview_resolve.py did not move the comment into history: {r.stdout}{r.stderr} {saved}")
+            r = subprocess.run([sys.executable, os.path.join(A, "preview_comments.py"), out],
+                               capture_output=True, text=True)
+            if "矢印の向き" in r.stdout:
+                bad.append(f"preview_comments.py listed a resolved comment: {r.stdout}")
+            doc2 = dict(doc, comment="色", history=h + [{"comment": "古い", "resolved": "x", "evil": "<s>"}, "junk", {"page": 3}])
+            code, _ = req(u + "_reviews/t-80f740bb28", "PUT", doc2)
+            saved = json.load(open(f, encoding="utf-8")) if os.path.isfile(f) else {}
+            if code != 200 or saved.get("history") != h + [{"comment": "古い", "resolved": "x"}]:
+                bad.append(f"PUT did not keep a clean history: {code} {saved.get('history')}")
             for what, args in (("a bad id", (u + "_reviews/..%2Fescape", "PUT", {"status": "OK"})),
                                ("another site's page", (u + "_reviews/x1", "PUT", {"status": "OK"}, {"Origin": "http://evil.example"})),
                                ("a non-object body", (u + "_reviews/x2", "PUT", [1, 2])),
-                               ("an oversize body", (u + "_reviews/x3", "PUT", {"comment": "x" * 70000}))):
+                               ("an oversize body", (u + "_reviews/x3", "PUT", {"comment": "x" * 600000}))):
                 code, _ = req(*args)
                 if code < 400:
                     bad.append(f"{what} was accepted ({code})")
@@ -96,7 +114,7 @@ def main():
     for b in bad:
         print("NG " + b)
     if not bad:
-        print("OK preview_server: static files, GET/PUT/DELETE /_reviews, field filter, refusals, preview_comments reads OUT")
+        print("OK preview_server: static files, GET/PUT/DELETE /_reviews, field filter, history, preview_resolve, refusals, preview_comments reads OUT")
     return 1 if bad else 0
 
 

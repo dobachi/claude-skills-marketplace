@@ -7,13 +7,14 @@ What `preview_web.sh --serve` starts. Static files are served exactly as `python
 
   GET    /_reviews        {"store": "pptx-preview-reviews", "docs": [{"id": ..., "data": {...}}]}
   PUT    /_reviews/<id>   store one slide's document (JSON object) as OUT/reviews/<id>.json
+                          (a "history" list keeps resolved comments; see clean_history)
   DELETE /_reviews/<id>   remove it
 
 The files have the layout ArtifactData `list` writes with `out_dir`, so
 `preview_comments.py OUT [--spec deck.yaml] [--sheet SHEET]` reads them directly.
 A page served by anything else (a plain static server, a file) falls back to localStorage.
 
-Guards: the id must be a db-style segment (no slash, not . or ..); a body is at most 64 KiB and
+Guards: the id must be a db-style segment (no slash, not . or ..); a body is at most 512 KiB and
 only the known fields are kept; at most 5000 documents; a request whose Origin is another site
 is refused (a write from another page in the reader's browser), and no CORS headers are sent.
 
@@ -32,10 +33,28 @@ from urllib.parse import unquote, urlsplit
 
 DOC_ID = re.compile(r"^(?!\.\.?$)[A-Za-z0-9_\-.~:@+]{1,200}$")  # same grammar as preview_review.py
 FIELDS = {"status": str, "comment": str, "updated": str, "page": int, "slide": str, "title": str}
-MAX_BODY = 64 * 1024
+HIST_FIELDS = ("comment", "status", "updated", "resolved", "note")
+MAX_HIST = 100       # resolved comments kept per slide
+MAX_HIST_TEXT = 8000  # characters per field of one history entry
+MAX_BODY = 512 * 1024  # room for a slide's resolved-comment history
 MAX_DOCS = 5000
 STORE = "pptx-preview-reviews"
 LOCK = threading.Lock()
+
+
+def clean_history(v):
+    """The resolved comments of one slide, oldest first: a list of objects whose known string
+    fields are kept (cut to MAX_HIST_TEXT); anything else is dropped. None when not a list."""
+    if not isinstance(v, list):
+        return None
+    out = []
+    for h in v[-MAX_HIST:]:
+        if not isinstance(h, dict):
+            continue
+        e = {k: h[k][:MAX_HIST_TEXT] for k in HIST_FIELDS if isinstance(h.get(k), str)}
+        if e.get("comment") or e.get("status") or e.get("note"):
+            out.append(e)
+    return out
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -121,6 +140,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(400, {"error": "body must be a JSON object"})
         clean = {k: data[k] for k, t in FIELDS.items()
                  if k in data and isinstance(data[k], t) and not isinstance(data[k], bool)}
+        hist = clean_history(data.get("history"))
+        if hist:
+            clean["history"] = hist
         d = self.reviews_dir()
         path = os.path.join(d, doc + ".json")
         with LOCK:

@@ -266,7 +266,9 @@ Reviewers write comments as "p37 …"; the page-number box and `#pN` links are w
 numbers cheap to follow, so keep the page numbers in step with the deck.
 
 **Comments on the page (`--comments`, opt-in).** Each slide gets status buttons (`OK / 要修正 /
-質問`, or `--review-labels`) and a comment box; the header a filter, a counter and Export.
+質問`, or `--review-labels`) and a comment box with 確定 (Enter saves, Ctrl+Enter adds a line) and
+完了, which moves the comment into a small-text history under the box; the header a filter, a
+counter and Export.
 Published as an Artifact with `capabilities: {db: {}, downloads: {}}`, comments save live to the
 artifact's db (collection `reviews`, one document per slide keyed by the spec's slide `id`,
 else by its title, so inserting slides moves no comment) and everyone the artifact is shared with
@@ -275,7 +277,9 @@ sees them. On a local URL started with `--serve` they are saved on the server as
 stay in that browser's localStorage, and the page says so. Export copies or downloads them as
 `p12 [slide-id] 要修正: …` lines from any environment. Read them back with ArtifactData `list`
 (collection `reviews`, `out_dir`) — or, from the server, `OUT` itself — and `assets/preview_comments.py`, which re-maps slide ids to the
-current pages (`--spec`) and writes them into a review-roundtrip sheet (`--sheet`). Without the
+current pages (`--spec`) and writes them into a review-roundtrip sheet (`--sheet`). After handling
+one, mark it resolved with `assets/preview_resolve.py OUT --page N --note "…"` so the reviewer
+sees what was done under the box. Without the
 flag the page is byte-for-byte what it was. Details in `references/web-preview.md`.
 
 ## One-pagers: five shapes, all native
@@ -455,4 +459,5 @@ Apply the **information test** before adding any shape: if deleting it changes n
 - `assets/preview_web.sh` / `assets/preview_web.py` — `.pptx` → browser preview in one command (zoom buttons, multi-column overview, tap a slide to open it full-window and zoom); the `.py` alone writes `index.html` for JPEGs already rendered; `--comments` adds the review bar (`assets/preview_review.py`)
 - `assets/preview_server.py` — what `--serve` starts: static files plus the comments' store in `OUT/reviews/` (`GET _reviews`, `PUT` / `DELETE _reviews/<id>`)
 - `assets/preview_comments.py` — exported comments or the Artifact's `reviews` collection → `pN [id] status: comment` lines, or into a review-roundtrip sheet
+- `assets/preview_resolve.py` — move handled comments on the preview server into each slide's history, with a note on how they were handled (`--page`, `--id`, `--all`, `--list`)
 - `tests/run_tests.sh` — three-directional check of the extractor and the round-trip comparator (clean → 0, defect-injected → 1, not a deck → 2)

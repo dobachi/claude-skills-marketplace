@@ -139,6 +139,39 @@ function fakeClaude() {
       check(md.includes(want), `export lacks ${JSON.stringify(want)}\n--- got ---\n${md}`);
     }
     check(!md.includes('p1 ') && !md.includes('p4 '), 'export lists slides without comments');
+    // 完了: the open comment moves into the small-text history, survives a reload, and leaves export
+    await page.click('#rvdx');
+    check(await page.$eval('#s1 .rb .rbdone', b => b.disabled), '完了 is enabled on a slide without a comment');
+    await page.$eval('#s2 .rb .rbdone', b => b.click());   // the sticky header can cover it after scrolling
+    await sleep(200);
+    await page.reload({ waitUntil: 'load' });
+    const done = await page.evaluate(() => ({
+      text: document.querySelector('#s2 .rb textarea').value,
+      fix: document.querySelector('#s2 .rb button[data-s="要修正"]').getAttribute('aria-pressed'),
+      hist: Array.from(document.querySelectorAll('#s2 .rb .rbh li')).map(li => li.textContent),
+      size: parseFloat(getComputedStyle(document.querySelector('#s2 .rb .rbh')).fontSize),
+    }));
+    check(done.text === '' && done.fix === 'false', `完了 left the comment open: ${JSON.stringify(done)}`);
+    check(done.hist.length === 1 && /^完了 .*: 要修正 — 矢印の向きが逆\njk 2 行目$/.test(done.hist[0]), `history wrong: ${JSON.stringify(done.hist)}`);
+    check(done.size <= 12, `history is not small text (${done.size}px)`);
+    await page.click('#rvx');
+    await sleep(200);
+    const md2 = await page.$eval('#rvdt', e => e.value);
+    check(!md2.includes('矢印の向きが逆') && md2.includes('p3 OK'), `export still lists the resolved comment:\n${md2}`);
+    await page.click('#rvdx');
+    // 確定: typing is held as 未確定 until Enter (or the button); Ctrl+Enter adds a line
+    await page.$eval('#s4 .rb textarea', t => t.focus());
+    await page.keyboard.type('一行目');
+    await page.keyboard.down('Control'); await page.keyboard.press('Enter'); await page.keyboard.up('Control');
+    await page.keyboard.type('二行目');
+    const pend = await page.evaluate(() => ({ s: document.querySelector('#s4 .rb .rbs').textContent,
+      ok: document.querySelector('#s4 .rb .rbok').disabled, ls: Object.keys(localStorage).some(k => /\|t-e5ce8134fb$/.test(k) || k.endsWith('|p4')) }));
+    check(pend.s === '未確定' && pend.ok === false, `typing is not shown as 未確定 with 確定 enabled: ${JSON.stringify(pend)}`);
+    await page.keyboard.press('Enter');
+    await sleep(100);
+    const fin = await page.evaluate(() => ({ v: document.querySelector('#s4 .rb textarea').value, s: document.querySelector('#s4 .rb .rbs').textContent,
+      ok: document.querySelector('#s4 .rb .rbok').disabled, focus: document.activeElement === document.querySelector('#s4 .rb textarea') }));
+    check(fin.v === '一行目\n二行目' && fin.s.startsWith('保存') && fin.ok && !fin.focus, `Enter did not save and leave the box: ${JSON.stringify(fin)}`);
     check(errors.length === 0, `page errors: ${errors.join('; ')}`);
     await page.close();
 
@@ -251,6 +284,6 @@ function fakeClaude() {
     server.close();
   }
   for (const b of bad) console.log('NG ' + b);
-  if (!bad.length) console.log('OK browser: local save survives reload, keys ignored while typing, filter, export, db writes, re-homing after insertion, preview server');
+  if (!bad.length) console.log('OK browser: local save survives reload, keys ignored while typing, filter, export, 完了 history, 確定 and Enter, db writes, re-homing after insertion, preview server');
   process.exit(bad.length ? 1 : 0);
 })().catch(e => { console.error(e); server.close(); process.exit(2); });

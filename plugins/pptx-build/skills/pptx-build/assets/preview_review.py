@@ -1,14 +1,18 @@
 """preview_review.py — the opt-in review bar for preview_web.py (`--comments`).
 
 Imported by preview_web.py only when `--comments` is given; without it the page is exactly
-what it was before. Adds, under each slide image, status buttons and a comment box; in the
+what it was before. Adds, under each slide image, status buttons and a comment box (saved by
+its 確定 button or Enter; Ctrl/Shift+Enter is a newline; also saved when the box loses focus); in the
 header a filter, a counter, a storage notice and an Export button.
 
 Storage, decided in the browser at load time:
   * Claude Artifact published with `capabilities: {db: {}}` → `claude.use("db")` resolves,
     and each slide is one document in collection "reviews" (doc id = the spec's slide id,
     else a key made from the slide title, else "p<N>"; see doc_keys), body {status, comment,
-    updated, page, slide, title}, live via onSnapshot.
+    updated, page, slide, title, history}, live via onSnapshot. `history` keeps resolved comments
+    ({comment, status, updated, resolved, note}, oldest first): the 完了 button, or
+    preview_resolve.py on the server's files, moves the open comment there, and the page shows it
+    in small text under the comment box.
   * served by preview_server.py (`preview_web.sh --serve`) → the same documents as JSON files in
     OUT/reviews/<doc id>.json, through GET _reviews / PUT and DELETE _reviews/<id>, polled every
     5 s so every reader sees the others' comments.
@@ -32,7 +36,9 @@ UI = {
     "ja": {
         "f_all": "すべて", "f_has": "記入あり", "f_none": "未記入", "f_label": "絞り込み",
         "count": "{n} / {t} 枚に記入", "export": "書き出し",
-        "ph": "p.{p} へのコメント", "saved": "保存",
+        "ph": "p.{p} へのコメント（Enter で確定、Ctrl+Enter で改行）", "saved": "保存",
+        "commit": "確定", "pending": "未確定",
+        "done": "完了", "done_t": "このコメントを完了にして、下の履歴に移す", "h_res": "完了", "h_note": "対応",
         "connecting": "保存先を確認しています…",
         "local": "コメントはこのブラウザの中だけに保存されます。ほかの人や端末には届かないので、渡すときは「書き出し」を使ってください",
         "memory": "このブラウザでは保存できません。閉じる前に「書き出し」で渡してください",
@@ -52,7 +58,9 @@ UI = {
     "en": {
         "f_all": "All", "f_has": "Commented", "f_none": "Not reviewed", "f_label": "Filter",
         "count": "{n} / {t} slides reviewed", "export": "Export",
-        "ph": "Comment on p.{p}", "saved": "saved",
+        "ph": "Comment on p.{p} (Enter saves, Ctrl+Enter adds a line)", "saved": "saved",
+        "commit": "Save", "pending": "not saved yet",
+        "done": "Done", "done_t": "Mark this comment resolved and move it to the history below", "h_res": "resolved", "h_note": "response",
         "connecting": "Checking where to save…",
         "local": "Comments are saved in this browser only; nobody else sees them. Use Export to hand them over",
         "memory": "This browser cannot save. Use Export before closing the page",
@@ -140,7 +148,15 @@ figure[hidden] { display:none; }
 :root[data-theme="dark"] .rbb button[aria-pressed="true"] { color:#11161d; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rbb button[aria-pressed="true"] { color:#11161d; } }
 .rbs { margin-left:auto; font-size:11px; color:var(--muted); }
-.rb textarea { flex:1 1 100%; min-width:0; min-height:2.6em; resize:vertical; font:inherit; font-size:16px; line-height:1.45; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+.rbb button.rbdone { margin-left:8px; font-size:12px; padding:2px 10px; color:var(--muted); border-style:dashed; }
+.rbb button.rbdone[disabled] { opacity:.4; cursor:default; }
+.rb button.rbok { flex:0 0 auto; align-self:stretch; font:inherit; font-size:13px; padding:3px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+.rb button.rbok[disabled] { background:transparent; color:var(--muted); border-color:var(--line); cursor:default; }
+.rbs.pend { color:var(--ask); }
+.rbh { flex:1 1 100%; margin:2px 0 0; padding-left:1.4em; font-size:11px; line-height:1.4; color:var(--muted); }
+.rbh:empty { display:none; }
+.rbh li { white-space:pre-wrap; margin:2px 0; }
+.rb textarea { flex:1 1 0; min-width:0; min-height:2.6em; resize:vertical; font:inherit; font-size:16px; line-height:1.45; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
 @media (min-width:900px) { .rb textarea { font-size:14px; } }
 #rvd { width:min(720px, calc(100vw - 32px)); border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--fg); padding:16px; }
 #rvd::backdrop { background:rgba(0,0,0,.45); }
@@ -182,8 +198,13 @@ def bar_html(key, page, labels, lang):
     btns = "".join(f'<button type="button" data-s="{html.escape(x)}" data-i="{i}" aria-pressed="false">'
                    f'{html.escape(x)}</button>' for i, x in enumerate(labels))
     ph = UI[lang]["ph"].format(p=page)
-    return (f'<div class="rb" data-k="{html.escape(key)}"><div class="rbb">{btns}<span class="rbs"></span></div>'
-            f'<textarea rows="2" placeholder="{html.escape(ph)}" aria-label="{html.escape(ph)}"></textarea></div>')
+    u = UI[lang]
+    done = (f'<button type="button" class="rbdone" data-act="done" disabled title="{html.escape(u["done_t"])}">'
+            f'{html.escape(u["done"])}</button>')
+    return (f'<div class="rb" data-k="{html.escape(key)}"><div class="rbb">{btns}{done}<span class="rbs"></span></div>'
+            f'<textarea rows="2" placeholder="{html.escape(ph)}" aria-label="{html.escape(ph)}"></textarea>'
+            f'<button type="button" class="rbok" data-act="commit" disabled>{html.escape(u["commit"])}</button>'
+            f'<ol class="rbh"></ol></div>')
 
 
 def header_html(labels, lang):
@@ -219,16 +240,27 @@ JS = r"""
   var $=function(s){ return document.querySelector(s); };
   var bars={}, byKey={};
   Array.prototype.forEach.call(document.querySelectorAll('.rb'),function(b){ bars[b.getAttribute('data-k')]=b; });
-  S.forEach(function(s){ byKey[s.k]=s; st[s.k]={status:'',comment:'',updated:''}; });
+  S.forEach(function(s){ byKey[s.k]=s; st[s.k]={status:'',comment:'',updated:'',history:[]}; });
   function note(t,warn){ var n=$('#rvnote'); n.textContent=t; n.className=warn?'warn':''; }
-  function has(v){ return !!(v&&(v.status||String(v.comment||'').trim())); }
+  function open_(v){ return !!(v&&(v.status||String(v.comment||'').trim())); }
+  function hist(v){ return v&&Array.isArray(v.history)?v.history:[]; }
+  function has(v){ return open_(v)||hist(v).length>0; }
+  function sig(v){ return JSON.stringify([v.status||'',v.comment||'',hist(v).length]); }
   function when(iso){ try{ var d=new Date(iso); if(isNaN(d)) return ''; return d.toLocaleString(C.lang==='ja'?'ja-JP':'en-US',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
   function paint(k){ var b=bars[k], v=st[k]; if(!b) return;
     Array.prototype.forEach.call(b.querySelectorAll('button[data-s]'),function(x){ x.setAttribute('aria-pressed',String(v.status===x.getAttribute('data-s'))); });
     var ta=b.querySelector('textarea'); if(document.activeElement!==ta&&ta.value!==(v.comment||'')) ta.value=v.comment||'';
-    b.classList.toggle('has',has(v));
-    b.querySelector('.rbs').textContent=v.updated?U.saved+' '+when(v.updated):''; }
-  function lost(){ var o={}; [orphans,locOrph].forEach(function(m){ Object.keys(m).forEach(function(k){ if(has(m[k])) o[k]=m[k]; }); }); return o; }
+    b.classList.toggle('has',open_(v));
+    var dn=b.querySelector('.rbdone'); if(dn) dn.disabled=!open_(v);
+    var ol=b.querySelector('.rbh'), H=hist(v);
+    if(ol&&ol.getAttribute('data-n')!==String(H.length)){ ol.setAttribute('data-n',String(H.length)); ol.textContent='';
+      H.forEach(function(h){ var li=document.createElement('li'), d=when(h.resolved||'');
+        li.textContent=U.h_res+(d?' '+d:'')+': '+(h.status?h.status+(h.comment?' — ':''):'')+String(h.comment||'').trim()+(h.note?'\n→ '+U.h_note+': '+h.note:'');
+        ol.appendChild(li); }); }
+    var pend=!!timers[k], rs=b.querySelector('.rbs'); rs.classList.toggle('pend',pend);
+    rs.textContent=pend?U.pending:(v.updated?U.saved+' '+when(v.updated):'');
+    var ok=b.querySelector('.rbok'); if(ok) ok.disabled=!pend; }
+  function lost(){ var o={}; [orphans,locOrph].forEach(function(m){ Object.keys(m).forEach(function(k){ if(open_(m[k])) o[k]=m[k]; }); }); return o; }
   function count(){ var n=0; S.forEach(function(s){ if(has(st[s.k])) n++; });
     var o=Object.keys(lost()).length;
     $('#rvcount').textContent=U.count.replace('{n}',n).replace('{t}',S.length)+(o?U.orph.replace('{n}',o):''); }
@@ -239,8 +271,8 @@ JS = r"""
     window.dispatchEvent(new Event('scroll')); }
   window.__rvShowAll=function(){ $('#rvf').value='all'; filt(); };
   function rec(k){ var s=byKey[k], v=st[k];
-    return {status:v.status||'',comment:v.comment||'',updated:v.updated||'',page:s.p,slide:s.id||'',title:s.t||''}; }
-  function val(v){ return {status:v.status||'',comment:v.comment||'',updated:v.updated||''}; }
+    return {status:v.status||'',comment:v.comment||'',updated:v.updated||'',page:s.p,slide:s.id||'',title:s.t||'',history:hist(v)}; }
+  function val(v){ return {status:v.status||'',comment:v.comment||'',updated:v.updated||'',history:hist(v).slice()}; }
   function newer(a,b){ return String(a.updated||'')>String(b.updated||''); }
   // Which slide of THIS deck a stored record belongs to. A spec id or title key is trusted. A
   // page-number key ("p3", older pages or untitled slides) is trusted only while the slide on
@@ -271,10 +303,10 @@ JS = r"""
   function push(k){
     if(inflight[k]){ dirty[k]=1; return; }
     delete dirty[k];
-    var body=rec(k), sig=JSON.stringify([body.status,body.comment]);
-    if(written[k]===sig) return;            // write only on a real change
+    var body=rec(k), sg=sig(body);
+    if(written[k]===sg) return;             // write only on a real change
     inflight[k]=true; note(U.saving);
-    db.collection(C.coll).doc(k).set(body).then(function(){ written[k]=sig; note(U.dbsaved); },function(e){
+    db.collection(C.coll).doc(k).set(body).then(function(){ written[k]=sg; note(U.dbsaved); },function(e){
       var code=(e&&(e.code||e.message))||String(e); keep(k);
       if(e&&e.code==='invalid_argument'){ mode='local'; note(U.readonly,true); } else note(U.dberr.replace('{e}',code),true);
     }).then(function(){ inflight[k]=false; if(dirty[k]){ if(mode==='db') push(k); else { delete dirty[k]; local(k); } } });
@@ -289,7 +321,7 @@ JS = r"""
     st[h]=val(v); paint(h);
     if(moving[k]||mode!=='db') return; moving[k]=1;
     var body=rec(h); inflight[h]=true;
-    db.collection(C.coll).doc(h).set(body).then(function(){ written[h]=JSON.stringify([body.status,body.comment]);
+    db.collection(C.coll).doc(h).set(body).then(function(){ written[h]=sig(body);
       return db.collection(C.coll).doc(k).delete(); }).then(null,function(){ delete moving[k]; })
       .then(function(){ inflight[h]=false; if(dirty[h]&&mode==='db') push(h); }); }
   // Comments this browser kept before a shared store was available (an older page, or the
@@ -307,7 +339,7 @@ JS = r"""
         if(h===null){ orphans[k]=v; return; }
         if(h!==k){ later.push([k,h,v]); return; }
         if(timers[k]||inflight[k]||dirty[k]) return;   // this page's own edit is newer
-        st[k]=val(v); written[k]=JSON.stringify([st[k].status,st[k].comment]); paint(k); });
+        st[k]=val(v); written[k]=sig(st[k]); paint(k); });
       later.forEach(function(x){ rehome(x[0],x[1],x[2]); });
       if(!snap.metadata||!snap.metadata.fromCache){ clearTimeout(tm); if(mode==='db') note(where==='server'?U.srvon:U.dbon); }
       if(first){ first=false; adoptLocal(); filt(); }
@@ -339,18 +371,29 @@ JS = r"""
     if(mode==='local') loadLocal(); flush(); count(); }
   // ---- input ----
   document.querySelector('main').addEventListener('click',function(e){
+    var c=e.target.closest('.rbok'); if(c){ commit(c.closest('.rb').getAttribute('data-k')); return; }
     var b=e.target.closest('.rbb button'); if(!b) return;
     var k=b.closest('.rb').getAttribute('data-k'), s=b.getAttribute('data-s');
+    if(b.getAttribute('data-act')==='done'){ var v=st[k]; if(!open_(v)) return;
+      if(timers[k]){ clearTimeout(timers[k]); delete timers[k]; }
+      v.history=hist(v).concat([{comment:String(v.comment||'').trim(),status:v.status||'',updated:v.updated||'',resolved:new Date().toISOString()}]);
+      v.status=''; v.comment=''; save(k); return; }
     st[k].status=st[k].status===s?'':s; save(k); });
   document.querySelector('main').addEventListener('input',function(e){
     if(e.target.tagName!=='TEXTAREA') return; var k=e.target.closest('.rb').getAttribute('data-k');
-    st[k].comment=e.target.value; clearTimeout(timers[k]);
-    timers[k]=setTimeout(function(){ delete timers[k]; save(k); },700); });
+    st[k].comment=e.target.value; timers[k]=timers[k]||1; paint(k); });
+  function commit(k){ if(timers[k]){ delete timers[k]; save(k); } }
   document.querySelector('main').addEventListener('focusout',function(e){
     if(e.target.tagName!=='TEXTAREA') return; var k=e.target.closest('.rb').getAttribute('data-k');
-    if(timers[k]){ clearTimeout(timers[k]); delete timers[k]; save(k); } });
-  document.querySelector('main').addEventListener('keydown',function(e){ if(e.key==='Escape'&&e.target.tagName==='TEXTAREA') e.target.blur(); });
-  window.addEventListener('pagehide',function(){ Object.keys(timers).forEach(function(k){ clearTimeout(timers[k]); delete timers[k]; save(k); }); });
+    commit(k); });
+  document.querySelector('main').addEventListener('keydown',function(e){ var ta=e.target; if(ta.tagName!=='TEXTAREA') return;
+    if(e.key==='Escape'){ ta.blur(); return; }
+    if(e.key!=='Enter'||e.isComposing||e.keyCode===229) return;
+    if(e.ctrlKey||e.metaKey){ e.preventDefault(); ta.setRangeText('\n',ta.selectionStart,ta.selectionEnd,'end');
+      ta.dispatchEvent(new Event('input',{bubbles:true})); return; }
+    if(e.shiftKey||e.altKey) return;   // Shift+Enter: the browser's own newline
+    e.preventDefault(); commit(ta.closest('.rb').getAttribute('data-k')); ta.blur(); });
+  window.addEventListener('pagehide',function(){ Object.keys(timers).forEach(commit); });
   $('#rvf').addEventListener('change',filt);
   // ---- export: review-roundtrip comment lines, grouped per slide ----
   function line(p,id,v){ var c=String(v.comment||'').replace(/\r\n?/g,'\n').trim().split('\n'), head='p'+p+(id?' ['+id+']':'');
@@ -358,7 +401,7 @@ JS = r"""
     return [first].concat(c.slice(1).map(function(x){ return '  '+x; })).join('\n'); }
   function md(){ var out=['# '+C.title+' — '+U.exp_title,'','<!-- review-labels: '+C.labels.join(',')+' -->',
       '<!-- exported: '+new Date().toISOString()+' from '+(mode==='db'?(where==='server'?'preview server':'artifact db'):'this browser')+' -->',''], n=0;
-    S.forEach(function(s){ var v=st[s.k]; if(!has(v)) return; n++;
+    S.forEach(function(s){ var v=st[s.k]; if(!open_(v)) return; n++;
       out.push('## p.'+s.p+(s.t?' '+s.t:''),'',line(s.p,s.id,v),''); });
     var lo=lost(), ok=Object.keys(lo);
     if(ok.length){ out.push('## '+U.unmatched,'');
@@ -372,7 +415,7 @@ JS = r"""
     function fallback(){ ta.focus(); ta.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} msg(ok?U.copied:U.copyfail); }
     if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(function(){ msg(U.copied); },fallback); }
     else fallback(); }
-  $('#rvx').addEventListener('click',function(){ Object.keys(timers).forEach(function(k){ clearTimeout(timers[k]); delete timers[k]; save(k); });
+  $('#rvx').addEventListener('click',function(){ Object.keys(timers).forEach(commit);
     var text=md(); $('#rvdt').value=text; msg('');
     var d=$('#rvd'); if(d.showModal) d.showModal(); else d.setAttribute('open',''); copy(text); });
   $('#rvdc').addEventListener('click',function(){ copy($('#rvdt').value); });

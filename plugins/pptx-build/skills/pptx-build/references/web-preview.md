@@ -161,7 +161,7 @@ What it adds:
 
 | Part | What it does |
 |---|---|
-| Review bar under each slide | Status buttons (default `OK / 要修正 / 質問`, English `OK / Fix / Question`, or `--review-labels`, 1–6 labels, no colons), tap again to clear; a comment box (saved ~0.7 s after typing stops and on leaving the box) |
+| Review bar under each slide | Status buttons (default `OK / 要修正 / 質問`, English `OK / Fix / Question`, or `--review-labels`, 1–6 labels, no colons), tap again to clear; a comment box with a **確定** (Save) button — Enter saves, Ctrl/⌘+Enter or Shift+Enter adds a line, and leaving the box also saves; until then the bar shows 未確定 (not saved yet). A **完了** (Done) button moves the open comment into the slide's history, shown in small text under the box with when it was resolved and, when Claude resolved it, how |
 | Header row | Filter (all / commented / not reviewed / one status), counter (`12 / 144 枚に記入`), **Export**, and a line saying where comments are being saved |
 | Export | A dialog with the comments as Markdown, copied to the clipboard at once, with Copy and Download (`<title>-review.md`) buttons |
 
@@ -255,9 +255,16 @@ and sends nothing.
      marked only `OK` with no comment is left out (`--keep-ok` keeps it); running it twice adds
      nothing twice. Continue with `review_sheet.py ingest` / `resolve` as usual; or
    - **apply directly** for a short round: work from the list, fix the spec, rebuild, republish.
-4. Optionally clear handled comments: ArtifactData `update` the document with
-   `{"status": "", "comment": ""}` (pinned with `if_version`), or leave them and let the
-   reviewer see them next round.
+4. Mark handled comments resolved, so the reviewer sees what was done in small text under the box:
+   - **Preview server**: `assets/preview_resolve.py OUT --page 8 --note "how it was handled"`
+     (or `--id <doc id>`, `--all`; `--list` prints open comments and history, read-only). It moves
+     the open comment into the document's `history` ({comment, status, updated, resolved, note});
+     open pages show it on their next poll. Before retitling a slide that has comments, give it a
+     spec `id:` and rename `OUT/reviews/<old key>.json` to `<id>.json`, or its history detaches.
+   - **Artifact**: ArtifactData `update` the document with `{"status": "", "comment": "",
+     "history": [...old history, {"comment": …, "status": …, "resolved": <ISO time>, "note": …}]}`
+     (pinned with `if_version`).
+   - Resolved comments are not listed by Export or `preview_comments.py`; only open ones are.
 
 ## Failure modes
 
