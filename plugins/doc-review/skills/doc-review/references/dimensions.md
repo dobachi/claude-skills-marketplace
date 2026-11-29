@@ -7,6 +7,18 @@ specific reader and what goes wrong for them.
 
 ---
 
+## Contents
+
+- [1. Argument soundness](#1-argument-soundness)
+- [2. Structure & altitude](#2-structure--altitude)
+- [3. Evidence sufficiency](#3-evidence-sufficiency)
+- [4. Unstated assumptions](#4-unstated-assumptions)
+- [5. Completeness & counterargument](#5-completeness--counterargument)
+- [6. Audience fit](#6-audience-fit)
+- [7. Clarity](#7-clarity)
+- [8. Internal consistency](#8-internal-consistency)
+- [The verification pass (why it exists)](#the-verification-pass-why-it-exists)
+
 ## 1. Argument soundness
 Do the stated conclusions actually follow from the stated premises?
 

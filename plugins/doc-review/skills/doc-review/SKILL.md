@@ -1,18 +1,20 @@
 ---
 name: doc-review
 description: >-
-  Critical, read-only review of a prose document — it hunts for the substantive
-  weaknesses (unsound argument, buried conclusion, thin evidence, unstated
-  assumptions, missing counterargument, audience mismatch, internal contradiction)
-  and returns a prioritized findings report the author decides on, WITHOUT editing
-  the text. The prose counterpart of /code-review. Use when the user says "review
-  this doc / proposal / spec / paper / report", "critique this", "poke holes",
-  "what's weak here", "査読して", "文章レビュー", "ドキュメントレビュー",
-  "レビューして", "指摘して", "穴を探して", "この論理は通っているか". Read-only and
-  diagnostic by contract: it never rewrites (hand off to doc-refactor), never
-  verifies facts against sources (hand off to verify-content / evidence-check),
-  never restyles or de-AIs prose (ai-tell-reducer), never
-  summarizes (document-summary). Bilingual — Japanese and English.
+  Critical, read-only review of a prose document or slide deck — it hunts for the
+  substantive weaknesses (unsound argument, buried conclusion, thin evidence,
+  unstated assumptions, missing counterargument, audience mismatch, internal
+  contradiction) and returns a prioritized findings report the author decides on,
+  WITHOUT editing the text. Two more modes run in a fresh sub-agent — a reader
+  walkthrough that reads the rendered pages front to back as a named first-time
+  reader and reports where they stall, sense a contradiction, or read the wrong
+  meaning; and a cross-document consistency check across related artifacts. The
+  prose counterpart of /code-review. Use when the user says "review this doc /
+  deck / proposal / spec / paper / report", "critique this", "poke holes", "査読して",
+  "文章レビュー", "レビューして", "指摘して", "前から読んでチェックして",
+  "矛盾がないか見て", "資料間の整合". Read-only by contract — it never
+  rewrites (doc-refactor), never verifies facts against sources (verify-content),
+  never restyles (ai-tell-reducer). Bilingual JA/EN.
 ---
 
 # Doc Review
@@ -119,6 +121,24 @@ plainly and stop.
 ### Pass 4 — Rank and report
 Order by severity. Write the report (below). List handoffs. Do **not** edit the doc.
 
+## Two more modes — reader walkthrough and cross-document consistency
+
+The rubric review above judges one document. Two more modes, both read-only:
+
+- **Reader walkthrough** — a fresh sub-agent reads the *rendered* pages (slide
+  images, PDF) strictly front to back as a named first-time reader, and reports
+  where that reader stalls (読みづまり), senses a contradiction (矛盾), or reads the
+  wrong meaning (解釈のずれ), plus whether summaries and page pointers hold. Use it
+  when a deck or long document is accurate but hard to follow, before a meeting.
+- **Cross-document consistency** — checks several related artifacts (deck, memo,
+  evaluation table, design doc) against each other and against their own stated
+  policies; recomputes derived results from source data; computes page references
+  from source order.
+
+Give the sub-agent the material and the checks, never your conclusions. Verify every
+high finding against the text before anyone edits. Procedure, report shapes, and
+what to hold back: `references/review-modes.md`.
+
 ## Findings & severity
 
 Each finding:
@@ -215,5 +235,8 @@ they're lost (the unsourced number), and the *consequence* (deferred decision) �
 ## References
 - `references/dimensions.md` — each rubric dimension in depth, with a good-vs-bad
   finding and the tells that surface it.
+- `references/review-modes.md` — the reader walkthrough and cross-document
+  consistency modes: reader persona, the three kinds of finding, checks, running
+  them in a fresh sub-agent, and verifying the report before acting.
 - `references/genre-profiles.md` — per-genre weighting and the failure each genre is
   most prone to (proposal, spec/RFC/ADR, academic paper, business memo, docs, minutes).
