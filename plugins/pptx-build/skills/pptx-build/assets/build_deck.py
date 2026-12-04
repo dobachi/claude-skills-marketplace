@@ -1204,13 +1204,18 @@ def _fill_height(theme, s, h, ch):
     return max(ch, min(h, h * min(f, 1.0))), True
 
 
-def _center_part(sp, theme, w):
-    """Text centered vertically in a tall part, with a roomier margin when the part is
-    wide enough to spare it (four narrow cards keep the normal one)."""
+def _center_part(sp, theme, w, h, items):
+    """Text placed in the middle of a tall part — as a block sized for the WORDIEST part
+    of the row, so the labels of every part start on one line. (Anchoring each part to
+    its own middle put a one-line label higher than a two-line one beside it.) A roomier
+    side margin when the part is wide enough to spare it."""
     tf = sp.text_frame
-    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf.vertical_anchor = MSO_ANCHOR.TOP
     if w >= 3.5:
         tf.margin_left = tf.margin_right = Inches(_u(theme, 3))
+    need = _part_height(items, theme, w, 0.0, 99.0)      # content + both paddings
+    pad = _u(theme, 2)
+    tf.margin_top = Inches(max(pad, (h - need) / 2.0 + pad))
 
 
 def _render_cards(slide, theme, g, s, i):
@@ -1239,7 +1244,7 @@ def _render_cards(slide, theme, g, s, i):
                    line=c["accent"] if hot else c["border"])
         _part_text(sp, theme, it["label"], it["text"], accent=hot)
         if tall:
-            _center_part(sp, theme, cw)
+            _center_part(sp, theme, cw, ch, items)
 
 
 def _render_steps(slide, theme, g, s, i):
@@ -1265,7 +1270,7 @@ def _render_steps(slide, theme, g, s, i):
                    fill=c["surface"], line=c["border"])
         _part_text(sp, theme, it["label"], it["text"], index="%02d" % (k + 1))
         if tall:
-            _center_part(sp, theme, cw)
+            _center_part(sp, theme, cw, ch, items)
         if k < n - 1:
             # A small triangle, not Office's block arrow: the mark has to say
             # "then" without becoming the loudest thing on the slide.
