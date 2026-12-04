@@ -1,0 +1,44 @@
+# 欠陥注入版。lead の欠落・重複と、brief の不備を 1 枚ずつ。
+meta: {title: "欠陥の例"}
+slides:
+  - type: figure
+    title: "リード文がない"
+    figure:
+      kind: diagram
+      nodes:
+        - {id: a, label: 甲, col: 0, row: 0}
+        - {id: b, label: 乙, col: 1, row: 0}
+  - type: bullets
+    title: "リード文が題と同じ"
+    lead: "リード文が題と同じ"
+    bullets: [一つめの事実, 二つめの事実, 三つめの事実, 四つめの事実]
+  - type: bullets
+    title: "リード文が本文と同じ"
+    lead: "本文に書いた同じ文をもう一度読ませる"
+    bullets: ["本文に書いた同じ文をもう一度読ませる", 二つめの事実, 三つめの事実]
+  - type: bullets
+    title: "claim がない"
+    lead: "だから次の手を決める"
+    brief:
+      path:
+        - {step: 一, shown: [一つめの事実]}
+        - {step: 二, shown: [二つめの事実]}
+    bullets: [一つめの事実, 二つめの事実, 三つめの事実]
+  - type: bullets
+    title: "画面にない手がある"
+    lead: "だから次の手を決める"
+    brief:
+      claim: "次の手を決める"
+      path:
+        - {step: 一, shown: [一つめの事実]}
+        - {step: 二, shown: [ノートにしかない根拠]}
+    bullets: [一つめの事実, 二つめの事実, 三つめの事実]
+    notes: "ノートにしかない根拠"
+  - type: bullets
+    title: "手が 1 つ、対応なし"
+    lead: "だから次の手を決める"
+    brief:
+      claim: "次の手を決める"
+      path:
+        - {step: 一}
+    bullets: [一つめの事実, 二つめの事実, 三つめの事実]

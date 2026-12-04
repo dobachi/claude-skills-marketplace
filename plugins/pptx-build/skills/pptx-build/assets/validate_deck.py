@@ -59,6 +59,17 @@ ROUTES = ("elbow", "hv", "vh")
 LABEL_COLON_RE = re.compile(r"^[^:：]{1,14}[:：]\s*\S")
 ARROW_DASH_RE = re.compile(r"[→⇒➡—–]")
 LEAD_WIDTH = 60
+# Types that carry their own claim line (statement/quote/big_number), are a picture, or have a
+# lead rule of their own (decision / lead). Everything else answers "so what?" with `lead:`.
+NO_LEAD_TYPES = {"title", "section", "statement", "quote", "blank", "big_number", "image",
+                 "lead", "decision"}
+# `brief:` — the argument of one slide, written before it is drawn.
+BRIEF_STEPS = (2, 4)          # provisional: few enough to be followed, enough to be an argument
+BRIEF_CLAIM_WIDTH = 60
+# Keys whose strings are not read by the audience (or are not words).
+_UNSEEN_KEYS = {"notes", "source", "brief", "type", "kind", "id", "from", "to", "tone", "color",
+                "label_color", "route", "image", "image_kind", "layout", "align", "shape",
+                "arrows", "direction", "emphasis", "highlight", "presenter", "affiliation"}
 # A picture of text cannot be edited. These extensions are what photographs and
 # screenshots come as; anything else is probably a drawing and gets asked about.
 PHOTO_EXT = {".jpg", ".jpeg", ".heic", ".heif"}
@@ -384,6 +395,111 @@ def _slide_title(s):
     return (s.get("title") or "").strip()
 
 
+def _norm(text):
+    return re.sub(r"\s+", "", str(text or "")).strip("。．.、,:：").lower()
+
+
+def _visible(s):
+    """(texts, ids) the audience can see on the slide. Notes, the source line and field names
+    are excluded: a step that is only in the notes is not shown."""
+    texts, ids = [], set()
+
+    def walk(o, key=None):
+        if isinstance(o, dict):
+            if isinstance(o.get("id"), str) and key is not None:
+                ids.add(o["id"])
+            for k, v in o.items():
+                if k not in _UNSEEN_KEYS:
+                    walk(v, k)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, key or "")
+        elif isinstance(o, (str, int, float)) and not isinstance(o, bool):
+            texts.append(str(o))
+    walk({k: v for k, v in s.items() if k not in _UNSEEN_KEYS}, None)
+    return texts, ids
+
+
+def _check_lead(s, t, i, add):
+    """The lead answers "so what?". Absent, or a restatement, it does not."""
+    if t in NO_LEAD_TYPES:
+        return
+    lead = s.get("lead")
+    if not (isinstance(lead, str) and lead.strip()):
+        add(WARN, i, "no `lead:` — the reader asks 'so what?'. Add the one sentence that answers it "
+                     "under the title")
+        return
+    n = _norm(lead)
+    if n == _norm(_slide_title(s)):
+        add(WARN, i, "`lead:` repeats the title word for word — say what follows from it")
+    else:
+        rest = {k: v for k, v in s.items() if k not in ("lead", "title")}
+        if n in {_norm(x) for x in _visible(rest)[0] if len(_norm(x)) >= 8}:
+            add(WARN, i, "`lead:` repeats text already in the body word for word — the reader reads "
+                         "it twice and learns nothing")
+
+
+def _check_brief(s, t, i, add, require=False):
+    """`brief:` — the claim and the steps that lead to it, each tied to something visible."""
+    b = s.get("brief")
+    if b is None:
+        if require and t in CONTENT_TYPES and t not in NO_LEAD_TYPES:
+            add(ERROR, i, "no `brief:` — write the claim and the 2-4 steps that lead to it before "
+                          "drawing the slide")
+        return
+    if not isinstance(b, dict):
+        add(ERROR, i, "`brief:` is a mapping with `claim:` and `path:`")
+        return
+    claim = b.get("claim")
+    if not (isinstance(claim, str) and claim.strip()):
+        add(ERROR, i, "brief has no `claim:` — one sentence the reader should be able to repeat")
+    elif B._disp_width(claim) > BRIEF_CLAIM_WIDTH:
+        add(WARN, i, "brief claim is %d wide — one sentence" % B._disp_width(claim))
+    path = b.get("path")
+    if not isinstance(path, list) or not path:
+        add(ERROR, i, "brief has no `path:` — the steps from the reader's question to the claim")
+        return
+    lo, hi = BRIEF_STEPS
+    if not lo <= len(path) <= hi:
+        add(WARN, i, "brief path has %d step(s); %d to %d can be followed" % (len(path), lo, hi))
+    texts, ids = _visible(s)
+    joined = [_norm(x) for x in texts]
+    for k, st in enumerate(path, start=1):
+        if not isinstance(st, dict) or not str(st.get("step") or "").strip():
+            add(ERROR, i, "brief step %d has no `step:`" % k)
+            continue
+        shown = st.get("shown")
+        shown = [shown] if isinstance(shown, (str, int, float)) else shown
+        if not isinstance(shown, list) or not shown:
+            add(ERROR, i, "brief step %d (%s) has no `shown:` — name what on the slide carries it"
+                % (k, st["step"]))
+            continue
+        for x in shown:
+            n = _norm(x)
+            if not n or not (str(x) in ids or any(n in j for j in joined)):
+                add(ERROR, i, "brief step %d: %r is not on the slide (text in `notes:` or `source:` "
+                              "does not count) — show it, or move the step to another slide"
+                    % (k, x))
+
+
+def brief_sheet(spec):
+    """The briefs as Markdown, for a person to confirm before anything is drawn."""
+    out = ["# Briefs", ""]
+    for i, s in enumerate(spec.get("slides") or [], start=1):
+        b = s.get("brief")
+        if not isinstance(b, dict):
+            continue
+        out += ["## %d. %s" % (i, _slide_title(s) or s.get("type", "")), "",
+                "**%s**" % b.get("claim", ""), ""]
+        for k, st in enumerate(b.get("path") or [], start=1):
+            st = st if isinstance(st, dict) else {}
+            sh = st.get("shown")
+            sh = sh if isinstance(sh, list) else [sh]
+            out.append("%d. %s  [%s]" % (k, st.get("step", ""), ", ".join(str(x) for x in sh if x)))
+        out.append("")
+    return "\n".join(out) + "\n"
+
+
 def _part_texts(s):
     """Every string inside a composed archetype's items."""
     out = []
@@ -446,7 +562,7 @@ def _body_overflows(s, theme, g):
 # ---------------------------------------------------------------------------
 # Checks
 # ---------------------------------------------------------------------------
-def validate(spec, theme, g):
+def validate(spec, theme, g, require_brief=False):
     slides = spec.get("slides") or []
     findings = []
 
@@ -492,6 +608,10 @@ def validate(spec, theme, g):
                 seen_titles.setdefault(key, []).append(i)
                 if _looks_like_topic(title):
                     add(INFO, i, "title looks like a topic label, not a takeaway: %r — make it state the conclusion" % title)
+
+        if t in CONTENT_TYPES:
+            _check_lead(s, t, i, add)
+        _check_brief(s, t, i, add, require_brief)
 
         # title auto-fit overflow (mirrors the renderer's warning)
         if title and t in CONTENT_TYPES:
@@ -850,6 +970,9 @@ def main(argv=None):
     ap.add_argument("--theme", default=B.DEFAULT_THEME, help="theme JSON (affects size/overflow checks)")
     ap.add_argument("--text", metavar="FILE", help="also write every sentence of the deck as Markdown "
                                                   "(for ai-tell-reducer) to FILE")
+    ap.add_argument("--require-brief", action="store_true", help="error on a content slide without `brief:`")
+    ap.add_argument("--brief", metavar="FILE", help="write every slide's brief as Markdown to FILE, "
+                                                   "for a person to confirm before drawing")
     a = ap.parse_args(argv)
 
     spec = B.load_spec(a.spec)
@@ -857,8 +980,12 @@ def main(argv=None):
     theme = B._apply_size_defaults(B.apply_meta(B.load_theme(a.theme), meta), meta)
     g = B.make_grid(theme)
 
-    findings = validate(spec, theme, g)
+    findings = validate(spec, theme, g, a.require_brief)
     spine = build_spine(spec)
+    if a.brief:
+        with open(a.brief, "w", encoding="utf-8") as f:
+            f.write(brief_sheet(spec))
+        print("briefs -> %s  (confirm before drawing)" % a.brief, file=sys.stderr)
     if a.text:
         with open(a.text, "w", encoding="utf-8") as f:
             f.write(deck_text(spec))

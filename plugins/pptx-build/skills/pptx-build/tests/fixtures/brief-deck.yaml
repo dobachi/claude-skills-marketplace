@@ -1,0 +1,25 @@
+# brief と lead がそろった正常版。この版では brief / lead の指摘が 1 件も出ない。
+meta: {title: "棚卸しの見直し"}
+slides:
+  - type: title
+    title: "棚卸しの見直し"
+    subtitle: "2026-01"
+  - type: figure
+    title: "欠品は発注の遅れで起きる"
+    lead: "発注を前倒しすれば、在庫を増やさずに欠品を減らせる"
+    brief:
+      claim: "発注を前倒しすれば欠品が減る"
+      path:
+        - {step: "需要の山が早まった", shown: [demand]}
+        - {step: "発注が追いつかず欠品する", shown: ["発注が間に合わない"]}
+        - {step: "前倒しすれば減る", shown: ["発注を前倒しすれば"]}
+    figure:
+      kind: diagram
+      cols: 2
+      nodes:
+        - {id: demand, label: 需要の山が早まる, col: 0, row: 0}
+        - {id: late, label: 発注が間に合わない, col: 1, row: 0, tone: accent}
+      edges:
+        - {from: demand, to: late}
+    source: "出典: 説明用の例"
+    notes: "補足"

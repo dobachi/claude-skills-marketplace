@@ -7,6 +7,7 @@ The deck spec is YAML or JSON (detected by file extension). Two top-level keys: 
 - [meta (all optional — omit to keep defaults; default mode only)](#meta-all-optional-omit-to-keep-defaults-default-mode-only) — deck-wide colors, fonts, aspect, type scale
 - [meta.shape](#metashape--the-three-numbers-every-part-agrees-on) — spacing unit, corner radius, line weight
 - [slides](#slides) — every slide type and its fields
+- [The brief](#the-brief-optional---require-brief-makes-it-mandatory) — `brief:` on a content slide: the claim and the steps that lead to it (not drawn)
 - [The lead line](#the-lead-line) — `lead:` on any content slide: the sentence that supports the title
 - [Native figures](#native-figures) — `figure` slide, `split figure:`, the figure kinds (`diagram` / `flow` / `staircase` / `stacked_bar` / `chips` / `tiles` / `timeline` / `cycle` / `matrix` / `bands` / `stack` / `pyramid` / `funnel` / `venn` / `tree` / `hub` / `swimlane` / `before_after`), `legend`; which one to pick: `figure-patterns/`
 - [One-pager types](#one-pager-types) — `panels` with `columns` / `arrows` / `tiles`, `dashboard`, `decision`
@@ -222,6 +223,11 @@ In default mode the slide is built on the **Picture with Caption** layout: the f
 Prefer a `caption` that names the figure and a `note` that states the takeaway — a figure without an explanation makes the audience guess.
 
 **A picture is for things that were photographed or captured, not drawn.** A diagram that was rendered to PNG/SVG cannot be edited in PowerPoint; build it as a [native figure](#native-figures) instead. `validate_deck.py` errors on `image_kind: drawing` and warns on any `image:` whose extension is not a photograph's (`.jpg` / `.jpeg` / `.heic`) unless `image_kind` says `photo`, `screenshot` or `external`.
+
+## The brief (optional; `--require-brief` makes it mandatory)
+
+`brief: {claim, path: [{step, shown}]}` on any content slide. Not drawn. `shown` is a node id or
+words visible on the slide; `notes:` and `source:` do not count. Rules: `references/brief.md`.
 
 ## The lead line
 

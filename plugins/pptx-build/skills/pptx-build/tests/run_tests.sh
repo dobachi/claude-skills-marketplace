@@ -156,6 +156,28 @@ CASES=(
   "2|python3 $A/find_pattern.py 循環 --catalog $f/not-a-deck.txt"
   "2|python3 $A/find_pattern.py 循環 --catalog $f/does-not-exist.yaml"
 
+  # ---- 伝えたいことと筋道（brief）と、リード文（lead） ----
+  # 正常版は指摘なし (0)、欠陥版は項目ごとに 1 件 (1)、brief のないデッキは既定では
+  # 何も言わず、--require-brief のときだけ止める (1)。ノートにだけある根拠は「画面にない」と言う。
+  "0|python3 $A/validate_deck.py $f/brief-deck.yaml --strict"
+  "0|python3 $A/validate_deck.py $f/brief-deck.yaml --require-brief"
+  "lacks:brief|python3 $A/validate_deck.py $f/brief-deck.yaml"
+  "0|python3 $A/validate_deck.py $f/brief-deck.yaml --brief $TMP/brief.md"
+  "has:発注を前倒しすれば欠品が減る|cat $TMP/brief.md"
+  "0|python3 $A/build_deck.py $f/brief-deck.yaml -o $TMP/brief.pptx"
+  "0|python3 $A/audit_pptx.py $TMP/brief.pptx --quiet"
+  "1|python3 $A/validate_deck.py $f/bad-brief.yaml"
+  "has:no \`lead:\`|python3 $A/validate_deck.py $f/bad-brief.yaml"
+  "has:repeats the title word for word|python3 $A/validate_deck.py $f/bad-brief.yaml"
+  "has:repeats text already in the body|python3 $A/validate_deck.py $f/bad-brief.yaml"
+  "has:brief has no \`claim:\`|python3 $A/validate_deck.py $f/bad-brief.yaml"
+  "has:'ノートにしかない根拠' is not on the slide|python3 $A/validate_deck.py $f/bad-brief.yaml"
+  "has:has no \`shown:\`|python3 $A/validate_deck.py $f/bad-brief.yaml"
+  "has:brief path has 1 step(s)|python3 $A/validate_deck.py $f/bad-brief.yaml"
+  "lacks:no \`brief:\`|python3 $A/validate_deck.py $f/clean-deck.yaml"
+  "1|python3 $A/validate_deck.py $f/clean-deck.yaml --require-brief"
+  "has:no \`brief:\`|python3 $A/validate_deck.py $f/clean-deck.yaml --require-brief"
+
   # ---- 図の形の示唆（validate_deck.py の pattern hint、INFO で落とさない） ----
   # 一列に並べた輪、矢印のない表、すべての線が一点を通る図、散らばった三つの塗りを
   # 拾う (has)。示唆では終了コードは変わらない (0)。既存のきれいな図では何も言わない (lacks)。

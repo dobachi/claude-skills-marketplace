@@ -160,6 +160,14 @@ Author a small YAML (or JSON) spec describing slides. Start from `assets/deck.ex
 - The **same spec** drives both modes — you don't rewrite it to switch.
 - **Start from a sample if the argument shape is known.** `assets/samples/` has argument-shaped specs — `recommendation-scqa` ("we should do X"), `progress-review` ("on track except Y"), `analysis-decision` ("choose B") — each a clean SCQA + Pyramid-Principle skeleton you adapt rather than inventing structure from scratch. See `assets/samples/README.md`.
 
+### 1-0. Before any drawing: write the brief and have it confirmed
+
+Each content slide gets a `brief:`: its `claim` (one sentence the reader should be able to
+repeat) and a `path` of 2-4 steps, each naming what on the slide shows it. Then
+`validate_deck.py deck.yaml --require-brief --brief briefs.md`, show the sheet to whoever owns the
+argument (with the slide image beside each claim), and draw only when they agree. Every content
+slide also carries a `lead:` that answers "so what?". Details: `references/brief.md`.
+
 ### 1a. Before drawing a figure: state its logic, then pick a pattern
 
 A figure is chosen by what it has to show, not by what looks interesting. For every figure:
@@ -421,6 +429,7 @@ choice.
 - [ ] **`audit_pptx.py` run, 0 errors** — every slide is built on a layout and writes into its placeholders; warnings triaged (pinned geometry, empty placeholders, mixed masters).
 - [ ] Every title is an **action title** (states the takeaway), not a topic label.
 - [ ] One message per slide; no wall of text (split if it won't fit).
+- [ ] **Brief:** `--require-brief` passes; each claim was confirmed in words before drawing; every slide has a `lead:` that says "so what?".
 - [ ] **No build `warning:` left unaddressed** — each one means a title or body overflows at readable sizes; split or shorten that slide rather than ignoring it.
 - [ ] **Titles:** none collide with the body; titles share one baseline across slides (flip the PNGs). Each is a short claim; the supporting sentence is in `lead:`, not in the title; no slide is a short list floating under a long title.
 - [ ] **Tells:** `validate_deck.py` reports no deck-level tells (label-colon bullets, same count four slides running, arrows for verbs); the `--text` export went through ai-tell-reducer.
@@ -445,6 +454,7 @@ Apply the **information test** before adding any shape: if deleting it changes n
 - `references/spec-format.md` — every spec field and slide type, including the composed archetypes and `meta.shape`
 - `references/figure-patterns/` — the figure-pattern catalog (`patterns.yaml`, `README.md` index with images): logic, when to use / not, mistakes, design notes, keywords, a spec per pattern
 - `assets/find_pattern.py` — searches that catalog by intent (Japanese or English); `--gallery` regenerates `assets/samples/figure-patterns.yaml`
+- `references/brief.md` — the message and the path of each slide, written and confirmed before it is drawn
 - `references/one-pagers.md` — the five one-pager shapes: which to pick, reading order, density and size floors
 - `references/deck-ai-tells.md` — the habits that mark a deck as generated, how the validator catches them, and the de-AI pass
 - `references/refactor-mode.md` — rebuilding a deck that already exists: extract → fix the argument as text → rebuild → audit, what extraction recovers and what it cannot carry
