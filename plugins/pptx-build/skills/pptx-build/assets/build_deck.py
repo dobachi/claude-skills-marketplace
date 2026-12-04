@@ -88,6 +88,8 @@ SHAPE_DEFAULTS = {
     "unit": 0.0833,     # spacing scale base (in)
     "radius": 0.06,     # the only corner radius (in); 0 = square corners
     "line": 0.75,       # the only line weight (pt)
+    "fill": 0,          # cards/steps: 0 = as tall as the text needs; 0.4-0.9 = at least that
+                        # share of the body region, text centered in each part (talks, TV)
 }
 
 
@@ -1188,6 +1190,29 @@ def _part_height(items, theme, w, min_h, max_h):
     return max(min_h, min(max_h, need + pad))
 
 
+def _fill_height(theme, s, h, ch):
+    """With meta.shape.fill (or a slide's `fill:`), a row of parts takes at least that
+    share of the body region. A projected talk slide holds a few words per card; hugging
+    them leaves a thin strip under the title and an empty lower half."""
+    f = s.get("fill", theme["shape"].get("fill", 0)) or 0
+    try:
+        f = float(f)
+    except (TypeError, ValueError):
+        f = 0.0
+    if f <= 0:
+        return ch, False
+    return max(ch, min(h, h * min(f, 1.0))), True
+
+
+def _center_part(sp, theme, w):
+    """Text centered vertically in a tall part, with a roomier margin when the part is
+    wide enough to spare it (four narrow cards keep the normal one)."""
+    tf = sp.text_frame
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    if w >= 3.5:
+        tf.margin_left = tf.margin_right = Inches(_u(theme, 3))
+
+
 def _render_cards(slide, theme, g, s, i):
     """2-4 EQUIVALENT units, side by side. Equivalent is the condition: if the
     items are not the same kind of thing, they are a list, not cards."""
@@ -1202,6 +1227,7 @@ def _render_cards(slide, theme, g, s, i):
     gap = _u(theme, 2)
     cw = (w - gap * (n - 1)) / n
     ch = _part_height(items, theme, cw, min(1.3, h), min(h, 3.0))
+    ch, tall = _fill_height(theme, s, h, ch)
     # The row starts at the top of the body region, under the title, like any
     # other body. Centering it left a hole above and below that read as waste.
     emph = s.get("emphasis")
@@ -1212,6 +1238,8 @@ def _render_cards(slide, theme, g, s, i):
                    fill=c["surface_hi"] if hot else c["surface"],
                    line=c["accent"] if hot else c["border"])
         _part_text(sp, theme, it["label"], it["text"], accent=hot)
+        if tall:
+            _center_part(sp, theme, cw)
 
 
 def _render_steps(slide, theme, g, s, i):
@@ -1229,12 +1257,15 @@ def _render_steps(slide, theme, g, s, i):
     span = arrow_w + arrow_gap * 2
     cw = (w - span * (n - 1)) / n
     ch = _part_height(items, theme, cw, min(1.3, h), min(h, 2.6))
+    ch, tall = _fill_height(theme, s, h, ch)
     c = theme["color"]
     for k, it in enumerate(items):
         left = x + k * (cw + span)
         sp = _part(slide, "step", left, y, cw, ch, theme,
                    fill=c["surface"], line=c["border"])
         _part_text(sp, theme, it["label"], it["text"], index="%02d" % (k + 1))
+        if tall:
+            _center_part(sp, theme, cw)
         if k < n - 1:
             # A small triangle, not Office's block arrow: the mark has to say
             # "then" without becoming the loudest thing on the slide.
@@ -4168,6 +4199,10 @@ def render_template(prs, spec, map_cfg):
     for k, v in (((spec.get("meta") or {}).get("size")) or {}).items():
         if isinstance(v, (int, float)):
             part_theme["size"][k] = v
+    # meta.shape too (unit, radius, line, fill): the parts are drawn here as well.
+    for k, v in (((spec.get("meta") or {}).get("shape")) or {}).items():
+        if isinstance(v, (int, float)):
+            part_theme["shape"][k] = v
     # The neutrals were derived before the template's accent was read; derive them
     # again from the accent in use (meta.accent picks one when the template's
     # accent1 is too dark to tint, e.g. a near-black brand navy).

@@ -78,6 +78,7 @@ them — every gap, padding and offset in a part is an integer multiple of `unit
 | `unit` | `0.0833` | The spacing scale's base, in inches (8 px at 96 dpi) |
 | `radius` | `0.06` | The **only** corner radius. `0` gives square corners |
 | `line` | `0.75` | The **only** line weight, in points |
+| `fill` | `0` | `cards` / `steps` only. `0`: as tall as the text needs (the row hugs the title). `0.4`–`0.9`: the row takes at least that share of the body region and the text is centered in each part. For a projected talk or a TV slide with a few words per card, where a hugging row leaves the lower half empty. A slide's own `fill:` overrides it |
 
 ```yaml
 meta:
@@ -655,7 +656,9 @@ Equivalence is the condition. Items that are not the same kind of thing are a
 list — use `bullets`. The row starts at the top of the body region, directly
 under the title, and takes only the height its text needs; every card is the
 same height, so the eye compares them instead of ranking them. It is not
-centered in the region — a centered row leaves a hole above and below it.
+centered in the region — a centered row leaves a hole above and below it. For a talk deck with few
+words per card, `meta.shape.fill` (or a slide's `fill: 0.8`) makes the cards taller instead,
+still starting under the title.
 
 ### steps
 ```yaml

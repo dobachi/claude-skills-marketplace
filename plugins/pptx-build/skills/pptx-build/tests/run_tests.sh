@@ -178,6 +178,11 @@ CASES=(
   "1|python3 $A/validate_deck.py $f/clean-deck.yaml --require-brief"
   "has:no \`brief:\`|python3 $A/validate_deck.py $f/clean-deck.yaml --require-brief"
 
+  # ---- カードの高さ（meta.shape.fill）: 既定は文字に合わせ、fill を付けると本文域の割合まで伸ばす ----
+  "has:FILL-OK|python3 -c \"import yaml,sys; d=yaml.safe_load(open('$f/archetype-deck.yaml')); d.setdefault('meta',{})['shape']={'fill':0.8}; yaml.safe_dump(d,open('$TMP/fill.yaml','w'),allow_unicode=True)\" && python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/fill0.pptx >/dev/null && python3 $A/build_deck.py $TMP/fill.yaml -o $TMP/fill1.pptx >/dev/null && python3 -c \"from pptx import Presentation as P
+def h(p): return max([s.height for sl in P(p).slides for s in sl.shapes if s.name=='part/card'] or [0])
+a,b=h('$TMP/fill0.pptx'),h('$TMP/fill1.pptx'); print('FILL-OK' if a and b>a*1.3 else 'FILL-NG %s %s'%(a,b))\""
+
   # ---- 図の形の示唆（validate_deck.py の pattern hint、INFO で落とさない） ----
   # 一列に並べた輪、矢印のない表、すべての線が一点を通る図、散らばった三つの塗りを
   # 拾う (has)。示唆では終了コードは変わらない (0)。既存のきれいな図では何も言わない (lacks)。
