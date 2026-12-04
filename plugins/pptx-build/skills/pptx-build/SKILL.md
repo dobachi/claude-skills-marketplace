@@ -273,6 +273,12 @@ Two ways to hand it over, in `references/web-preview.md`:
 Reviewers write comments as "p37 …"; the page-number box and `#pN` links are what make those
 numbers cheap to follow, so keep the page numbers in step with the deck.
 
+**Speaker notes on the page (`--notes show|hide`, opt-in).** Each slide carries its notes (the
+spec's `notes:`, else the `.pptx` notes page) under the image, with a **Notes** switch in the header
+(key `n`); `show`/`hide` is how a first visit opens, and a reader's choice is kept per browser.
+Without `--notes` no note text is written into the page, so a shared preview never leaks notes. For
+a talk, turn it on: reviewers judge what will be said as much as what is shown.
+
 **Comments on the page (`--comments`, opt-in).** Each slide gets status buttons (`OK / 要修正 /
 質問`, or `--review-labels`) and a comment box with 確定 (Enter saves, Ctrl+Enter adds a line) and
 完了, which moves the comment into a small-text history under the box; the header a filter, a

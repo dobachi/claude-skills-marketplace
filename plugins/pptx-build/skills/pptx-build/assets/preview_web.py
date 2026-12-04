@@ -13,6 +13,11 @@ Titles, page labels and sections come from the spec when given (`slides[].title`
 `type: section`, `type: title`), otherwise from the .pptx itself (title placeholder,
 section-like layout names). The deck is never hard-coded.
 
+With --notes show|hide each slide also carries its speaker notes under the image (the spec's
+`notes:`, else the .pptx notes page), and the header a "Notes" switch that shows or hides them
+all; `show`/`hide` is the state a first visit opens in, and a reader's own choice is kept in this
+browser. Without --notes the page has no notes at all (nothing to leak into a shared preview).
+
 With --comments each slide also gets a review bar (status buttons and a comment box), the
 header a filter, a counter and an Export button; comments go to the Claude Artifact `db`
 (collection "reviews") when the page is published with it, else to this browser's
@@ -20,7 +25,8 @@ localStorage. See preview_review.py and references/web-preview.md.
 
 Usage:
   preview_web.py OUT_DIR (--spec deck.yaml | --pptx deck.pptx) [--title T] [--subtitle S]
-                   [--lang auto|ja|en] [--rev TEXT] [--comments [--review-labels "OK,要修正,質問"]]
+                   [--lang auto|ja|en] [--rev TEXT] [--notes show|hide]
+                   [--comments [--review-labels "OK,要修正,質問"]]
 
 Exit: 0 written / 1 image count does not match the slide count / 2 usage or input error.
 """
@@ -39,11 +45,13 @@ LABELS = {
     "ja": {"cover": "表紙", "go": "移動", "page": "ページ番号", "count": "{n} 枚", "lang": "ja",
            "keys": "j/→ 次 ・ k/← 前 ・ g ページ番号 ・ +/− 拡大縮小",
            "zin": "拡大", "zout": "縮小", "zreset": "標準の大きさに戻す", "zoom": "表示の大きさ",
-           "lbopen": "大きく表示", "close": "閉じる", "prev": "前", "next": "次"},
+           "lbopen": "大きく表示", "close": "閉じる", "prev": "前", "next": "次",
+           "notes": "ノート", "notes_show": "ノートを表示する", "notes_hide": "ノートを隠す", "notes_empty": "（ノートなし）"},
     "en": {"cover": "Cover", "go": "Go", "page": "Page number", "count": "{n} slides", "lang": "en",
            "keys": "j/→ next · k/← previous · g page box · +/− zoom",
            "zin": "Zoom in", "zout": "Zoom out", "zreset": "Back to normal size", "zoom": "Slide size",
-           "lbopen": "Open large", "close": "Close", "prev": "Previous", "next": "Next"},
+           "lbopen": "Open large", "close": "Close", "prev": "Previous", "next": "Next",
+           "notes": "Notes", "notes_show": "Show speaker notes", "notes_hide": "Hide speaker notes", "notes_empty": "(no notes)"},
 }
 
 
@@ -80,7 +88,8 @@ def from_spec(path):
             continue
         kind = s.get("type", "")
         slides.append({"title": one_line(s.get("title")), "id": one_line(s.get("id")),
-                       "section": kind == "section", "cover": kind == "title"})
+                       "section": kind == "section", "cover": kind == "title",
+                       "notes": str(s.get("notes") or "").strip()})
         if kind == "title" and not title:
             title = one_line(s.get("title"))
             subtitle = one_line(s.get("date") or meta.get("date") or s.get("subtitle"))
@@ -113,9 +122,13 @@ def from_pptx(path):
                 if sh.has_text_frame and sh.text_frame.text.strip():
                     t = one_line(sh.text_frame.text)[:80]
                     break
+        notes = ""
+        if sl.has_notes_slide and sl.notes_slide.notes_text_frame is not None:
+            notes = sl.notes_slide.notes_text_frame.text.strip()
         slides.append({"title": t,
                        "section": any(w in layout for w in SECTION_WORDS),
-                       "cover": any(w in layout for w in TITLE_WORDS)})
+                       "cover": any(w in layout for w in TITLE_WORDS),
+                       "notes": notes})
     # The cover's title (a cover layout, else slide 1) beats core_properties.title, which is
     # often an app default ("PowerPoint Presentation") nobody set.
     cover = next((s["title"] for s in slides if s["cover"] and s["title"]), "")
@@ -292,6 +305,35 @@ ZOOM_JS = """
 """
 
 
+NOTES_CSS = """
+.nt { margin:8px 0 0; padding:10px 12px; font-size:14px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere;
+  background:var(--card); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:6px; }
+.nt.none { color:var(--muted); font-size:12px; }
+body.nonotes .nt { display:none; }
+#nb { font:inherit; font-size:13px; padding:3px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); cursor:pointer; flex:none; }
+#nb[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+"""
+
+NOTES_JS = """
+(function(){
+  // Speaker notes switch. The page opens in the state given at build time (%s); a reader's own
+  // choice is kept in this browser.
+  var b=document.getElementById('nb'), on=%s;
+  try{ var v=localStorage.getItem('pv-notes'); if(v==='1'||v==='0') on=(v==='1'); }catch(e){}
+  function set(x,keep){ var p=window.__pv.now(); on=x; document.body.classList.toggle('nonotes',!on);
+    b.setAttribute('aria-pressed',on?'true':'false'); b.title=on?%s:%s;
+    if(keep){ try{ localStorage.setItem('pv-notes',on?'1':'0'); }catch(e){} window.__pv.go(p); } }
+  set(on,false);
+  b.addEventListener('click',function(){ set(!on,true); });
+  document.addEventListener('keydown',function(e){
+    if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing) return;
+    var t=e.target; if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable)) return;
+    if(document.querySelector('dialog[open]')) return;
+    if(e.key==='n'){ e.preventDefault(); set(!on,true); } });
+})();
+"""
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("out_dir", help="folder holding img/s-*.jpg; index.html is written here")
@@ -302,6 +344,9 @@ def main():
     ap.add_argument("--lang", choices=("auto", "ja", "en"), default="auto",
                     help="UI words (default: ja if the titles contain Japanese)")
     ap.add_argument("--rev", help="revision text in the header (default: git log of the input's folder)")
+    ap.add_argument("--notes", choices=("show", "hide"),
+                    help="carry each slide's speaker notes under it, with a header switch; "
+                         "show/hide is how a first visit opens (default: no notes in the page)")
     ap.add_argument("--comments", action="store_true",
                     help="add a review bar per slide (status + comment), a filter and Export")
     ap.add_argument("--review-labels",
@@ -352,6 +397,26 @@ def main():
         rv_head = rv.header_html(labels, lang)
         rv_tail = rv.tail_html(slides, keys, labels, lang, title)
 
+    def notes_html(s):
+        t = s.get("notes") or ""
+        if not t:
+            return f'<div class="nt none">{html.escape(L["notes_empty"])}</div>'
+        return f'<div class="nt">{html.escape(t)}</div>'
+
+    nb, notes_js, notes_css, body_cls = "", "", "", ""
+    if a.notes:
+        import json
+        on = a.notes == "show"
+        nb = (f'<button type="button" id="nb" aria-pressed="{"true" if on else "false"}">'
+              f'{html.escape(L["notes"])}</button>')
+        notes_js = NOTES_JS % (a.notes, "true" if on else "false",
+                               json.dumps(L["notes_hide"]), json.dumps(L["notes_show"]))
+        body_cls = "" if on else ' class="nonotes"'
+        notes_css = NOTES_CSS
+        keys_line = L["keys"] + (" ・ n ノート" if lang == "ja" else " · n notes")
+    else:
+        keys_line = L["keys"]
+
     nav, items = [], []
     for i, (s, p) in enumerate(zip(slides, imgs), 1):
         t = s["title"]
@@ -367,7 +432,8 @@ def main():
             f'<figure id="s{i}"{cls}>'
             f'<figcaption><span class="n">p.{i}</span> {html.escape(t)}</figcaption>'
             f'<img src="img/{os.path.basename(p)}" alt="{html.escape(cap)}"'
-            f'{lazy}{dims}>{rv.bar_html(keys[i - 1], i, labels, lang) if a.comments else ""}</figure>')
+            f'{lazy}{dims}>{notes_html(s) if a.notes else ""}'
+            f'{rv.bar_html(keys[i - 1], i, labels, lang) if a.comments else ""}</figure>')
 
     meta_line = " ・ ".join(x for x in (subtitle, rev, L["count"].format(n=n)) if x)
     page = f"""<!doctype html>
@@ -377,24 +443,24 @@ def main():
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>{html.escape(title)}</title>
-<style>{CSS}{rv_css}</style>
+<style>{CSS}{rv_css}{notes_css}</style>
 </head>
-<body>
+<body{body_cls}>
 <header><div class="bar"><div class="meta"><h1>{html.escape(title)}</h1><p>{html.escape(meta_line)}</p></div>
-<span id="keys">{L['keys']}</span><span id="cur"></span>
+<span id="keys">{keys_line}</span><span id="cur"></span>{nb}
 <span id="zm" role="group" aria-label="{L['zoom']}"><button type="button" data-d="-1" aria-label="{L['zout']}" title="{L['zout']}">−</button><button type="button" id="zp" aria-label="{L['zreset']}" title="{L['zreset']}">100%</button><button type="button" data-d="1" aria-label="{L['zin']}" title="{L['zin']}">＋</button></span>
 <form id="go" action="#"><input id="pn" type="number" inputmode="numeric" min="1" max="{n}" placeholder="p." aria-label="{L['page']}"><button type="submit">{L['go']}</button></form></div>
 <nav>{''.join(nav)}</nav>{rv_head}</header>
 <main>{''.join(items)}</main>
 <dialog id="lb" aria-label="{L['lbopen']}"><div id="lbb"><span id="lbt"></span><button type="button" data-m="-1" aria-label="{L['prev']}">‹</button><button type="button" data-m="1" aria-label="{L['next']}">›</button><button type="button" data-d="-1" aria-label="{L['zout']}">−</button><button type="button" id="lbp" aria-label="{L['zreset']}">100%</button><button type="button" data-d="1" aria-label="{L['zin']}">＋</button><button type="button" id="lbx">{L['close']}</button></div><div id="lbv"><img alt=""></div></dialog>
-<script>{js}{ZOOM_JS}</script>
+<script>{js}{ZOOM_JS}{notes_js}</script>
 {rv_tail}</body>
 </html>
 """
     with open(os.path.join(a.out_dir, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
     secs = sum(1 for s in slides if s["section"])
-    extra = ", review bar on" if a.comments else ""
+    extra = (", review bar on" if a.comments else "") + (f", notes ({a.notes})" if a.notes else "")
     print(f"{n} slide(s), {secs} section(s){extra} -> {os.path.join(a.out_dir, 'index.html')}")
 
 

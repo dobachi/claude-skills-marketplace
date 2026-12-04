@@ -8,6 +8,7 @@
 - [Handing it over, way 1: a Claude Artifact](#handing-it-over-way-1-a-claude-artifact)
 - [Handing it over, way 2: a local URL](#handing-it-over-way-2-a-local-url)
 - [Page numbers are the review's coordinates](#page-numbers-are-the-reviews-coordinates)
+- [Speaker notes on the page (--notes)](#speaker-notes-on-the-page---notes)
 - [Collecting comments on the page (--comments)](#collecting-comments-on-the-page---comments)
 - [Failure modes](#failure-modes)
 
@@ -145,6 +146,28 @@ and for whoever applies the comment. Two consequences:
 - Rebuild and republish before the next round of comments whenever slides were inserted or
   removed, or the numbers in new comments refer to a deck the reviewer is not looking at.
 - When handing over, link straight to what changed: `…/index.html#p37`.
+
+## Speaker notes on the page (--notes)
+
+Opt-in. A reviewer of a talk reads what will be **said** as much as what is shown, and the notes are
+invisible in the slide images. With `--notes show|hide` each slide carries its speaker notes in a
+box under the image, and the header gets a **Notes** switch (key `n` on a PC) that shows or hides
+all of them at once.
+
+```bash
+assets/preview_web.sh DECK.pptx -s deck.yaml -o OUT --notes show [--comments]
+assets/preview_web.py OUT --spec deck.yaml --notes hide          # JPEGs already rendered
+```
+
+- **Where the text comes from**: the spec's `notes:` with `-s`, else the `.pptx` notes page. A
+  slide without notes shows a small "(no notes)" so the reader knows nothing was dropped.
+- **`show` / `hide`** is how a first visit opens. Each reader's own choice of the switch is kept in
+  that browser (`localStorage` key `pv-notes`) and wins over the build-time default.
+- **Without `--notes` no note text is written into the page at all** — not hidden, absent — and the
+  page is byte-for-byte what it was. Notes often hold what must not travel (unconfirmed facts,
+  "ask X", internal remarks), so publishing a preview never leaks them unless asked for.
+- The switch is a display setting, not access control: anyone who can open a page built with
+  `--notes` can read the notes (they are in the HTML).
 
 ## Collecting comments on the page (--comments)
 

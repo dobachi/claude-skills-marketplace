@@ -20,6 +20,10 @@
 #       --title TEXT       page title (default: the title slide's title)
 #       --subtitle TEXT    line under the title (default: the title slide's date)
 #       --lang auto|ja|en  UI words (default auto)
+#       --notes show|hide  put each slide's speaker notes under it (the spec's `notes:`, else the
+#                          .pptx notes page) and a "Notes" switch in the header (key n). show/hide
+#                          is how a first visit opens; a reader's own choice is kept per browser.
+#                          Off by default: without it no notes are written into the page.
 #       --comments         add a review bar under each slide (status buttons + comment box), a
 #                          filter, a counter and Export. Comments go to the Artifact db (publish
 #                          with capabilities {db: {}}), to OUT/reviews/ on the server --serve
@@ -45,7 +49,7 @@ usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 die() { echo "preview_web.sh: $2" >&2; exit "$1"; }
 
 DECK="" SPEC="" OUT="" RES=110 QUAL=78 TITLE="" SUB="" LANGUI=auto SERVE="" BUILD=1
-COMMENTS=0 LABELS="" HAVE_LABELS=0
+COMMENTS=0 LABELS="" HAVE_LABELS=0 NOTES=""
 HAVE_TITLE=0 HAVE_SUB=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -57,6 +61,7 @@ while [[ $# -gt 0 ]]; do
     --subtitle) SUB="${2?}"; HAVE_SUB=1; shift 2 ;;
     --lang) LANGUI="${2:?}"; shift 2 ;;
     --comments) COMMENTS=1; shift ;;
+    --notes) NOTES="${2:?--notes needs show or hide}"; shift 2 ;;
     --review-labels) LABELS="${2:?}"; HAVE_LABELS=1; shift 2 ;;
     --serve) SERVE="${2:?--serve needs [ADDR:]PORT}"; shift 2 ;;
     --serve-only) SERVE="${2:?--serve-only needs [ADDR:]PORT}"; BUILD=0; shift 2 ;;
@@ -66,6 +71,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ "$RES" =~ ^[0-9]+$ ]] || die 2 "--resolution must be a number"
+[[ -z "$NOTES" || "$NOTES" == show || "$NOTES" == hide ]] || die 2 "--notes must be show or hide"
 [[ $HAVE_LABELS -eq 0 || $COMMENTS -eq 1 ]] || die 2 "--review-labels only applies with --comments"
 [[ "$QUAL" =~ ^[0-9]+$ && "$QUAL" -ge 1 && "$QUAL" -le 100 ]] || die 2 "--quality must be 1-100"
 
@@ -100,6 +106,7 @@ if [[ $BUILD -eq 1 ]]; then
   [[ $HAVE_TITLE -eq 1 ]] && args+=(--title "$TITLE")
   [[ $HAVE_SUB -eq 1 ]] && args+=(--subtitle "$SUB")
   [[ $COMMENTS -eq 1 ]] && args+=(--comments)
+  [[ -n "$NOTES" ]] && args+=(--notes "$NOTES")
   [[ $HAVE_LABELS -eq 1 ]] && args+=(--review-labels "$LABELS")
   # shellcheck disable=SC2086  # PYTHON may be a command with arguments
   $PY "$HERE/preview_web.py" "${args[@]}"

@@ -279,6 +279,16 @@ CASES=(
   "2|python3 $A/preview_web.py $TMP/lb --pptx $f/messy-deck.pptx --comments --review-labels 'a:b'"
   "2|python3 $A/preview_web.py $TMP/lb --pptx $f/messy-deck.pptx --review-labels 'OK,NG'"
 
+  # ---- 話者ノート（--notes）: 付けないと本文は 1 字も入らず、付けると枚ごとの欄と切り替えが入る ----
+  # 付けないときは golden と同じ（上の 0 と同じ比較）で、ノートの文字も入らない (lacks)。show で欄と
+  # 切り替え、hide で最初は隠す。.pptx のノートからも読む。show/hide 以外は拒む (2)。
+  "lacks:class=\"nt|mkdir -p $TMP/nt0/img; for i in 1 2 3 4; do cp $f/web-slide.jpg $TMP/nt0/img/s-\$i.jpg; done; python3 $A/preview_web.py $TMP/nt0 --pptx $f/messy-deck.pptx >/dev/null; cat $TMP/nt0/index.html"
+  "has:id=\"nb\" aria-pressed=\"true\"|mkdir -p $TMP/nt1/img; for i in 1 2 3 4 5 6 7 8; do cp $f/web-slide.jpg $TMP/nt1/img/s-\$i.jpg; done; python3 $A/preview_web.py $TMP/nt1 --spec $f/clean-deck.yaml --notes show >/dev/null; cat $TMP/nt1/index.html"
+  "has:<body class=\"nonotes\">|python3 $A/preview_web.py $TMP/nt1 --spec $f/clean-deck.yaml --notes hide >/dev/null; cat $TMP/nt1/index.html"
+  "has:<div class=\"nt\">|mkdir -p $TMP/nt2/img; n=\$(python3 -c \"from pptx import Presentation as P;print(len(P('$f/clean-deck.pptx').slides))\"); for i in \$(seq \$n); do cp $f/web-slide.jpg $TMP/nt2/img/s-\$i.jpg; done; python3 $A/preview_web.py $TMP/nt2 --pptx $f/clean-deck.pptx --notes show >/dev/null; cat $TMP/nt2/index.html"
+  "2|python3 $A/preview_web.py $TMP/nt1 --spec $f/clean-deck.yaml --notes on"
+  "2|bash $A/preview_web.sh $f/clean-deck.pptx --notes on -o $TMP/ph"
+
   # ---- 集まったコメントを戻す（preview_comments.py）: 書き出しの Markdown と db の JSON ----
   # spec の id で今のページに付け直す (0、moved を出す)。spec に無い id は指摘して残す (1)。
   # シートには箇所ごとに入り、OK だけの枚は入れず、二度流しても増えない。入力なし (2)。
