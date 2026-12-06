@@ -320,6 +320,7 @@ figure:
   (accent fill, white text), `dark` (ink fill, white text). `text` adds a second, smaller line
   and left-aligns the box; a label alone is centered. `text_anchor: middle` on the figure keeps
   the text vertically centered even when boxes carry a `text` line.
+- `nodes[].fill` / `nodes[].line` (hex, e.g. `"#DCEBF7"`) override the tone's colours; `groups[].fill` / `groups[].line` do the same for a group panel. Use a pale hue only when it carries meaning, and say what it means (a `legend` or the text). The label turns white on a dark fill. Works in template-fill mode too, where the tones follow the template's accent.
 - `nodes[].shape`: `box` (default), `ellipse` or `pill`. Give a different outline to parts
   that are a different kind of thing from their neighbours, e.g. the steps of a cycle as
   ellipses beside the actors as boxes. Rounded parts center their label and text. Use it to

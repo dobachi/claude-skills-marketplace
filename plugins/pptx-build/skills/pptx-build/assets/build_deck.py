@@ -1662,7 +1662,7 @@ def _diagram(slide, theme, fig, x, y, w):
                                 int(gp.get("colspan", 1)), int(gp.get("rowspan", 1)))
         top = _group_head(fig) if gp.get("label") else pad
         sp = _part(slide, "group", gx_ - pad, gy_ - top, gw + 2 * pad, gh + top + pad, theme,
-                   fill=c["surface"])
+                   fill=_hex(gp.get("fill")) or c["surface"], line=_hex(gp.get("line")))
         if gp.get("label"):
             _shape_label(sp, theme, gp["label"],
                          fig.get("group_label_size") or _panel_size(theme, "panel_label", 12), True,
@@ -1720,6 +1720,13 @@ def _fig_node(slide, theme, fig, n, k, nx, ny, nw, nh, kind="node", fit=True):
              "dark": (c["ink"], None, "FFFFFF"),
              "none": (None, None, "ink")}
     fill, line, color = tones.get(n.get("tone", "outline"), tones["outline"])
+    # `fill` / `line` (hex) override the tone's colours, e.g. a pale hue that carries meaning
+    # (a legend should say what it means). The label stays ink unless the fill is dark.
+    if _hex(n.get("fill")):
+        fill = _hex(n["fill"])
+        color = "FFFFFF" if _is_dark(fill) else "ink"
+    if _hex(n.get("line")):
+        line = _hex(n["line"])
     if fig.get("label_color") and color == "ink":
         color = fig["label_color"]        # e.g. "accent": the key phrase in the deck's hue
     if n.get("label_color") and color == "ink":
@@ -2203,6 +2210,19 @@ def _poly(slide, kind, pts, theme, fill=None, line=None):
     fb = slide.shapes.build_freeform(Inches(pts[0][0]), Inches(pts[0][1]), scale=1.0)
     fb.add_line_segments([(Inches(px), Inches(py)) for px, py in pts[1:]], close=True)
     return _style_shape(fb.convert_to_shape(), kind, theme, fill, line)
+
+
+def _hex(v):
+    """A 6-digit hex colour from the spec ("#DCEBF7" or "DCEBF7"), else None."""
+    if not v:
+        return None
+    v = str(v).lstrip("#")
+    return v.upper() if len(v) == 6 and all(ch in "0123456789abcdefABCDEF" for ch in v) else None
+
+
+def _is_dark(hex6):
+    r, g, b = (int(hex6[i:i + 2], 16) for i in (0, 2, 4))
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 140
 
 
 def _tone_colors(theme, tone):
