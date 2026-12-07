@@ -14,7 +14,7 @@
   - 自分のポイント（points）が、各言語ブロックに1回以上出てくる
   - 敬意を向ける相手（acknowledge）が、各言語ブロックに出てくる
   - イベント名が出てくる / イベントについての調べ物（event.context）は控えめ（上限あり）
-  - AIらしさの定型句・engagement bait が無い（references/ai-tells.md と同じ表）
+  - AIらしさの定型句・engagement bait が無い（references/ai-tells-social.md と同じ表）
   - 感嘆符・ダッシュ・ハッシュタグの数、1文1行の連打（broetry）
 
 見ないもの（保証しないこと）:

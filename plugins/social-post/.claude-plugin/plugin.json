@@ -1,6 +1,8 @@
 {
   "name": "social-post",
-  "description": "Writes LinkedIn-first social posts announcing or reporting an article, a result, a release, a talk, or conference attendance — in a voice that reads as human. Establishes whose post it is (individual / company account / individual posting under an employer's name, which requires a personal-view disclaimer and blocks client and confidential detail) and confirms the tone before drafting. Front-loads the conclusion into the ~140 characters visible before 'See more', requires a concrete specific, caps emoji, and bans the announcement tells: 'Thrilled to announce', emoji bullet lists, engagement bait, broetry line breaks. Bilingual JA/EN, rewritten per language rather than translated. Delivers two drafts, three alternative hooks, a first-comment link, hashtags, and a facts/permissions checklist; hands the final de-AI pass to ai-tell-reducer.",
-  "version": "1.0.0",
-  "author": {"name": "dobachi"}
+  "description": "Writes LinkedIn-first social posts — an article, a result, a release, a talk, conference attendance — that read as written by a person. Establishes whose post it is (individual / company account / individual under an employer's name, which needs a disclaimer) and the tone; for the user's own posts it applies a personal default instead of asking — English then Japanese in one post, zero emoji, a set length budget. For an event it researches the event first and mentions one sourced fact lightly. It works in the user's own points, proposing candidates when none are given, and thanks people by role and by what they did. It writes a full draft, reverse-outlines it and cuts to the budget, then loops against a goal fixed up front as goal.json and checked by scripts/check_post.py, before a de-AI pass through ai-tell-reducer and a fresh-context read. Bans the announcement tells, engagement bait and broetry. Use for LinkedIn 投稿, 登壇報告, 参加報告, 英日併記の投稿, SNS 告知, X/Twitter 投稿文. The long report goes to debrief-report.",
+  "version": "1.1.0",
+  "author": {
+    "name": "dobachi"
+  }
 }

@@ -51,8 +51,7 @@ viable:
   - tauri-dev
   - tauri-research
   - grounded-research   # subagent fan-out is optional; the ledger discipline stands alone
-  - social-post
-  - linkedin-post       # check_post.py needs python3; the steps still work without running it
+  - social-post         # check_post.py needs python3; the steps still work without running it
   - debrief-report      # Markdown report is the source of truth; the .pptx hand-off to
                         # pptx-build degrades to a deck spec, which is still useful output
 

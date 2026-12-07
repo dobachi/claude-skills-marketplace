@@ -1,6 +1,0 @@
-{
-  "name": "linkedin-post",
-  "description": "Writes the user's own LinkedIn posts — event talks, event attendance, articles, releases — in one personal voice, English first and Japanese second by default (order and single-language are selectable). For an event it researches the event itself first and mentions one fitting fact lightly, never as a brochure. It works the user's own points in, proposing candidates when none are given. It thanks the people around the work by role — organizers, speakers, attendees, co-authors — with something specific rather than a generic thank-you. It writes a full draft, reverse-outlines the logic, then cuts to a length budget. The goal is fixed up front as goal.json and a deterministic checker (scripts/check_post.py) gates the loop; no emoji, no AI announcement tells, no engagement bait, no broetry, then a de-AI pass through ai-tell-reducer and a fresh-context read. Use for LinkedIn投稿, 登壇報告, 参加報告, イベントの投稿, 英日併記の投稿. Hands company-account posts and other platforms to social-post, the long event report to debrief-report.",
-  "version": "0.1.0",
-  "author": {"name": "dobachi"}
-}
