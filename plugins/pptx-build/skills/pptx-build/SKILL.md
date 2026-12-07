@@ -240,6 +240,8 @@ landed on the wrong layout. It also warns on placeholders that pin their own geo
 
 Read the PNGs back and run the checklist below. LibreOffice may substitute fonts, but it faithfully shows alignment, placeholder fills, and the no-drift property.
 
+**Before judging a preview on a new host, run `fc-match "Yu Gothic"`.** Linux has no Yu Gothic; a stock Ubuntu draws every Windows Japanese face, Yu Mincho included, in Takao P Gothic. Line wrapping and overflow never match PowerPoint, because no free font has Yu Gothic's widths. What to install, how to map the names, and how to make a deck look the same on both sides (BIZ UDPGothic): `references/fonts.md`.
+
 ### 5. Preview in a browser (PC or phone)
 
 ```bash
@@ -471,6 +473,7 @@ Apply the **information test** before adding any shape: if deleting it changes n
 - `assets/validate_deck.py` — spec linter (structure, logic, table/chart sanity) and narrative-spine printer; run before rendering
 - `assets/audit_pptx.py` — artifact auditor: fails a deck whose content is not in layout placeholders; run after rendering
 - `assets/extract_deck.py` — reads an existing `.pptx` back into a spec (+ its images) and reports what it could not represent; the entry point for refactoring
+- `references/fonts.md` — what the LibreOffice preview substitutes for Yu Gothic and other Windows faces, how to check and fix it on the host, what a substituted preview can and cannot show, and BIZ UDPGothic for decks that must match on Windows and Linux
 - `references/web-preview.md` — the browser preview (PC or phone): what it shows, publishing it as an Artifact (which images to send after an insertion), serving it on a local URL, stopping the server, and `--comments` (where comments are saved, publishing with `db`, reading them back)
 - `assets/preview_web.sh` / `assets/preview_web.py` — `.pptx` → browser preview in one command (zoom buttons, multi-column overview, tap a slide to open it full-window and zoom); the `.py` alone writes `index.html` for JPEGs already rendered; `--comments` adds the review bar (`assets/preview_review.py`)
 - `assets/preview_server.py` — what `--serve` starts: static files plus the comments' store in `OUT/reviews/` (`GET _reviews`, `PUT` / `DELETE _reviews/<id>`)
