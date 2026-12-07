@@ -1,0 +1,16 @@
+Thrilled to share that I spoke at the Northwind Data Forum in Leiden last week about why data spaces stall. In our projects the standards were rarely the problem. Operations were: who rotates the keys, who answers when a connector goes quiet at night, who pays for that.
+
+We published a reference implementation of the operating side, with the runbooks we actually use, so that others can argue with something concrete instead of a slide.
+
+Thank you to the organizers for putting operations on the program at all, and to the people who stayed after the session with hard questions about cost. Two of them changed how I will explain the billing model next time.
+
+———
+(日本語は下に)
+
+学びの多い一週間でした。先週ライデンで開かれた Northwind Data Forum で登壇しました。データスペースが止まる理由は、私たちの案件では標準よりも運用の側にありました。鍵の更新、夜間に止まったコネクタへの対応、その費用を誰が持つか、です。
+
+運用側の参照実装を、実際に使っている手順書ごと公開しました。スライドではなく具体物をたたき台にしてもらえればと思います。
+
+運用というテーマを枠に入れてくださった運営の皆さん、終了後もコストについて質問を重ねてくださった方々に感謝します。いただいた質問のうち2つで、課金モデルの説明の仕方を変えるつもりです。
+
+#DataSpaces #DataSovereignty

@@ -1,0 +1,19 @@
+{
+  "type": "speaking",
+  "languages": ["en", "ja"],
+  "message": "Data spaces stall on operations, not on standards; we showed one way to run them.",
+  "length": {"en": [400, 1100], "ja": [180, 500]},
+  "points": [
+    {"id": "P1", "label": "運用が詰まりどころ", "en": ["operat"], "ja": ["運用"]},
+    {"id": "P2", "label": "参照実装を公開", "en": ["reference implementation"], "ja": ["参照実装"]}
+  ],
+  "acknowledge": [
+    {"who": "organizers", "en": ["organiz"], "ja": ["運営", "主催"]},
+    {"who": "attendees", "en": ["question", "audience", "attend"], "ja": ["質問", "来場", "参加者"]}
+  ],
+  "event": {
+    "name": {"en": ["Northwind Data Forum"], "ja": ["Northwind Data Forum"]},
+    "context": {"en": ["third edition", "Leiden"], "ja": ["3回目", "ライデン"], "min": 1, "max": 2}
+  },
+  "style": {"max_exclamations": 0, "max_dashes": 1, "max_hashtags": 5, "ban_extra": []}
+}
