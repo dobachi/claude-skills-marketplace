@@ -293,7 +293,7 @@ in their region and cap `diagram` / `staircase` to the room available (never str
 | `swimlane` | `lanes`, `steps: [{id, lane, col, label}]`, `edges`, `label_width` (1.8), `lane_height` (0.86) | one band per actor, steps in their lane, square arrows between them |
 | `before_after` | `before: {label, items}`, `after: {label, items}`, `change`, `pairs`, `arrow` | two columns, quiet before and accented after, one arrow (or one per row) |
 
-A diagram box does not grow. The build estimates each node's label and `text` at the deck's sizes and prints `warning: slide N [id]: diagram: node … text overflows its box` when they cannot fit; raise `node_height` / `colspan` or shorten the text. A `note:` line flags a last line holding only one or two characters (a word broken mid-way). A `\n` in a label or text becomes a real line break (`<a:br/>`) in the file.
+A diagram box does not grow. The build estimates each node's label and `text` at the deck's sizes and prints `warning: slide N [id]: diagram: node … text overflows its box` when they cannot fit; raise `node_height` / `colspan` or shorten the text. A `note:` line flags a last line holding only one or two characters (a word broken mid-way). A `\n` in a label or text becomes a real line break (`<a:br/>`) in the file. A node may set `label_size` / `text_size` (pt) to override the deck's figure sizes for that box alone, for example a small caption under a box: a `tone: none` node with an empty `label` and only `text`, which then starts on the first line.
 
 ### diagram
 ```yaml

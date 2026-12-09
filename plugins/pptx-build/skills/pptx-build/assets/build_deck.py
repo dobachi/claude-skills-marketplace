@@ -1624,7 +1624,7 @@ def _node_fit(theme, n, k, nw, nh):
     """Warn when a diagram node's label and text cannot fit its box at the deck's
     sizes (the box does not grow; the text would spill over the border), and note
     a last line that holds only one or two characters (a word broken mid-way)."""
-    ls, ss = _panel_size(theme, "panel_fig_label", 14), _panel_size(theme, "panel_fig_sub", 12)
+    ls, ss = n.get("label_size") or _panel_size(theme, "panel_fig_label", 14), n.get("text_size") or _panel_size(theme, "panel_fig_sub", 12)
     inner = nw - 0.12 - 0.04
     lines_l = _est_lines(n.get("label", ""), ls, inner)
     lines_s = _est_lines(n.get("text", ""), ss, inner)
@@ -1743,12 +1743,13 @@ def _fig_node(slide, theme, fig, n, k, nx, ny, nw, nh, kind="node", fit=True):
         a1 = PP_ALIGN.LEFT if (sub and not round_) else PP_ALIGN.CENTER
         a2 = PP_ALIGN.CENTER if round_ else PP_ALIGN.LEFT
     anchor = n.get("anchor") or fig.get("text_anchor")
-    _shape_label(sp, theme, n.get("label", ""), _panel_size(theme, "panel_fig_label", 14),
+    _shape_label(sp, theme, n.get("label", ""), n.get("label_size") or _panel_size(theme, "panel_fig_label", 14),
                  n.get("bold", True), color, a1,
                  MSO_ANCHOR.MIDDLE if (not sub or round_ or anchor == "middle")
                  else MSO_ANCHOR.TOP)
     if sub:
-        p2 = sp.text_frame.add_paragraph()
+        # no label: the text takes the first line itself (a caption under a box, say)
+        p2 = sp.text_frame.add_paragraph() if str(n.get("label", "")) else sp.text_frame.paragraphs[0]
         _no_bullet(p2)
         p2.alignment = a2
         base = color if color == "FFFFFF" else c["ink"]
@@ -1757,7 +1758,7 @@ def _fig_node(slide, theme, fig, n, k, nx, ny, nw, nh, kind="node", fit=True):
             r2 = p2.add_run()
             r2.text = seg
             _set_run_font(r2, name=theme["font"]["body"],
-                          size=_panel_size(theme, "panel_fig_sub", 12),
+                          size=n.get("text_size") or _panel_size(theme, "panel_fig_sub", 12),
                           bold=emph or None,
                           color=(base if base == "FFFFFF" else c["accent"]) if emph else base)
     return sp
