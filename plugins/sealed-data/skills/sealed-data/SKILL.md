@@ -1,6 +1,6 @@
 ---
 name: sealed-data
-description: Moves a directory of sensitive data between environments through a git repository (typically a private GitHub repo) as ONE gpg public-key-encrypted file, so that GitHub and anyone without the key see only an opaque blob of padded size. A bundled script packs the directory into a deterministic tar, pads it, encrypts it to the recipients' public keys, checks the result byte by byte (one encrypted message, to exactly those recipients, nothing appended) and only then replaces the branch with one parentless commit with a fixed message. Sends over git or the GitHub Git Data API when git push is unavailable. Opens into tmpfs and stops at once when the secret key is absent. Use for "暗号化して GitHub に置きたい", "別の環境に機微なデータを渡したい", "鍵のある環境だけで読めるように", "encrypt data before pushing". Not for distributing keys, deciding whether data may leave an organization (the user decides), committing code (commit-safe) or per-file transparent encryption (git-crypt).
+description: Moves a directory of sensitive data between environments through a git repository as ONE gpg public-key-encrypted file, so that GitHub and anyone without the key see only a padded opaque blob. A bundled script packs the directory into a deterministic tar, pads it, encrypts it to the recipients' public keys, checks the result byte by byte (one encrypted message, to exactly those recipients, nothing appended) and only then replaces the branch with one parentless commit with a fixed message. Sends over git or the GitHub Git Data API when git push is unavailable, or keeps sealed files in an ordinary repository with a check-git gate for hooks and CI. Opens into tmpfs and stops at once when the secret key is absent. Use for "暗号化して GitHub に置きたい", "別の環境に機微なデータを渡したい", "鍵のある環境だけで読めるように", "encrypt data before pushing". Not for distributing keys, deciding whether data may leave an organization (the user decides), committing code (commit-safe) or per-file transparent encryption (git-crypt).
 ---
 
 > **Language:** Respond in the user's language. If unclear, default to the language of the user's message.
@@ -92,7 +92,34 @@ python3 $SCRIPT close --profile <profile-dir>
 passphrase), and extracts into tmpfs with mode 700, refusing paths that escape. `--to DIR`
 overrides the destination when there is no tmpfs.
 
-## History (instead of git history)
+## File mode (sealed files inside an ordinary repository)
+
+Use this when the sealed data should live next to other files and git should keep its history
+(several writers each own their own files, so nothing conflicts). Put the profile in the
+directory that will hold the sealed files, then:
+
+```bash
+python3 $SCRIPT seal <src-dir> --profile <vault-dir> --out <vault-dir>/<name>.gpg [--force] \
+    [-m "what changed"] [--sender office] [--deny words.txt]
+python3 $SCRIPT open --profile <vault-dir> --file <vault-dir>/<name>.gpg --to <dir>
+python3 $SCRIPT check-git --path <vault-dir> --staged          # pre-commit hook
+python3 $SCRIPT check-git --path <vault-dir> --rev <commit>    # CI, once per pushed commit
+```
+
+- `seal` refuses to overwrite without `--force`, writes through a temporary file, and checks the
+  ciphertext before writing. Each file carries one version record; there is no sender log.
+- `check-git` reads the index or a commit, not the working tree. Under `--path` it allows only the
+  profile (`.sealed.json`, `recipients.asc`) and `*.gpg` files that are ciphertext to exactly the
+  profile's recipients. The profile is read from the same index or commit unless `--profile`
+  pins one. A path with nothing under it passes.
+- Hooks are not cloned: each clone must enable them (`git config core.hooksPath <dir>`).
+  CI is the backstop for a clone that forgot.
+- Keeping plaintext out of the rest of the repository (ignore rules, which files the plaintext is
+  produced from) is the using project's job, not this skill's.
+- Git history keeps every sealed file ever committed: a leaked key exposes all of them. Rotate
+  keys (new profile, new directory or re-init) to bound that.
+
+## History in branch mode (instead of git history)
 
 The branch keeps one commit, so history lives in **version records** inside the ciphertext:
 number, message, time, sender, source revision, file list with hashes, and the hash of the
@@ -142,4 +169,8 @@ clean → 0 (round trip, one parentless commit, equal size for different inputs,
 by version / prune), defect → 1 (plaintext, wrong / extra / hidden recipient, symmetric, literal,
 appended or concatenated packets, truncation, deny word in content, name or message, symlink,
 path traversal, stray tar entry, edited / renumbered / unlinked records, plaintext on fetch),
-precondition → 2 (no secret key, no profile, no gpg, no tmpfs, no source, version not fetched).
+file mode (seal, overwrite refusal, open, multi-file check, check-git on the index and on commits:
+plaintext, wrong recipient, non-.gpg names, missing profile), precondition → 2 (no secret key,
+no profile, no gpg, no tmpfs, no source, version not fetched, not a repository). The final
+check inside `seal` and `publish` cannot be triggered by a test (gpg always returns valid
+ciphertext); it stays as a second guard.

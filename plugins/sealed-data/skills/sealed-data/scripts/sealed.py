@@ -15,13 +15,23 @@ Subcommands
     init    DIR --recipient-key FILE.asc [--block N] [--file NAME] [--branch B] [--message M]
     publish SRC --profile DIR (--to-git REPO [--push REMOTE] | --to-github OWNER/REPO)
                 [-m MESSAGE] [--sender NAME] [--source-rev REV] [--deny WORDS_FILE] [--dry-run]
-    check   FILE --profile DIR
+    seal    SRC --profile DIR --out FILE [--force] [-m MESSAGE] [--sender NAME] [--source-rev REV]
+                [--deny WORDS_FILE]
+    check   FILE [FILE ...] --profile DIR
+    check-git --path PREFIX (--staged | --rev REV) [--repo R] [--profile DIR]
     fetch   (--from-git REPO | --from-github OWNER/REPO) --branch B --out DIR
     open    --profile DIR [--file FILE | --version N] [--to DIR]
     log     --profile DIR
     diff    OLD NEW --profile DIR [--content]
     prune   --profile DIR --keep N
     close   [--to DIR]
+
+Two ways to keep the ciphertext:
+    branch mode  publish / fetch: the branch holds one parentless commit, history lives in the
+                 version records below.
+    file mode    seal / open --file / check-git: sealed files live in an ordinary repository
+                 next to other files, and git keeps their history. Each file carries one record
+                 (message, time, sender, source revision, file list); there is no sender log.
 
 Version records (the history that the git branch does not keep): each publish adds a record
 - number, message, time, sender, source revision, file list with hashes, hash of the previous
@@ -426,8 +436,70 @@ def check_bytes(data, prof, asc):
 
 def cmd_check(a):
     prof, asc = load_profile(a.profile)
-    check_bytes(open(a.file, "rb").read(), prof, asc)
-    print("check: OK (%s は宛先 %d 件への暗号文)" % (a.file, len(prof["recipients"])))
+    bad = 0
+    for f in a.files:
+        try:
+            check_bytes(open(f, "rb").read(), prof, asc)
+            print("check: OK %s" % f)
+        except Finding as e:
+            print("check: NG %s: %s" % (f, e), file=sys.stderr)
+            bad += 1
+    if bad:
+        raise Finding("%d 件が宛先 %d 件への暗号文ではありません" % (bad, len(prof["recipients"])))
+    return 0
+
+
+def git_read(repo, spec):
+    return run(["git", "-C", repo, "show", spec]).stdout
+
+
+def git_paths(repo, prefix, staged, rev):
+    """Paths under prefix in the index (staged) or in a revision's tree."""
+    prefix = prefix.rstrip("/") + "/"
+    if staged:
+        out = run(["git", "-C", repo, "ls-files", "-z", "--cached", "--", prefix]).stdout
+    else:
+        out = run(["git", "-C", repo, "ls-tree", "-r", "-z", "--name-only", rev, "--", prefix]).stdout
+    return [x.decode() for x in out.split(b"\0") if x]
+
+
+def cmd_check_git(a):
+    """Everything under --path must be the profile or ciphertext to the profile's recipients."""
+    if not shutil.which("git"):
+        raise Precondition("git が見つかりません")
+    if run(["git", "-C", a.repo, "rev-parse", "--git-dir"], check=False).returncode != 0:
+        raise Precondition("git のリポジトリではありません: %s" % a.repo)
+    spec = (lambda p: ":" + p) if a.staged else (lambda p: "%s:%s" % (a.rev, p))
+    paths = git_paths(a.repo, a.path, a.staged, a.rev)
+    prefix = a.path.rstrip("/") + "/"
+    if a.profile:
+        prof, asc = load_profile(a.profile)
+    else:
+        if prefix + PROFILE not in paths or prefix + KEYS not in paths:
+            if not paths:
+                print("check-git: %s の下に何もありません" % prefix)
+                return 0
+            raise Finding("%s に %s と %s がありません" % (prefix, PROFILE, KEYS))
+        prof = json.loads(git_read(a.repo, spec(prefix + PROFILE)))
+        asc = git_read(a.repo, spec(prefix + KEYS))
+    bad, ok = [], 0
+    for path in paths:
+        if path in (prefix + PROFILE, prefix + KEYS):
+            continue
+        if not path.endswith(".gpg"):
+            bad.append("%s: .gpg ではないファイル" % path)
+            continue
+        try:
+            check_bytes(git_read(a.repo, spec(path)), prof, asc)
+            ok += 1
+        except Finding as e:
+            bad.append("%s: %s" % (path, e))
+    where = "index" if a.staged else a.rev
+    for b in bad:
+        print("check-git: NG %s" % b, file=sys.stderr)
+    if bad:
+        raise Finding("%s の %s に暗号文でないものが %d 件あります" % (where, prefix, len(bad)))
+    print("check-git: OK %s の %s (暗号文 %d 件)" % (where, prefix, ok))
     return 0
 
 
@@ -539,6 +611,28 @@ def cmd_publish(a):
         fh.write(canon(rec) + b"\n")
     print("publish: OK 版 #%d -> %s (%d bytes, 親なしコミット %s)" % (
         rec["seq"], a.to_git or a.to_github, len(ct), sha[:12]))
+    return 0
+
+
+def cmd_seal(a):
+    """File mode: write the sealed directory to one file; git (not a sender log) keeps history."""
+    prof, asc = load_profile(a.profile)
+    deny = load_deny(a.deny)
+    entries = collect_source(a.src, deny)
+    if deny_hit(deny, *(x.encode("utf-8") for x in (a.message or "", a.sender or "",
+                                                     a.source_rev or ""))):
+        raise Finding("メッセージ・送り手・元データの版のどれかに禁止語があります")
+    if os.path.exists(a.out) and not a.force:
+        raise Finding("%s は既にあります (上書きするなら --force)" % a.out)
+    rec = new_record([], entries, a, prof)
+    ct = encrypt(frame(build_payload(entries, [rec]), prof["block"]), prof, asc)
+    check_bytes(ct, prof, asc)  # the gate: nothing is written unless this passes
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    tmp = a.out + ".tmp"
+    with open(tmp, "wb") as fh:
+        fh.write(ct)
+    os.replace(tmp, a.out)
+    print("seal: OK -> %s (%d bytes)" % (a.out, len(ct)))
     return 0
 
 
@@ -760,10 +854,30 @@ def main(argv=None):
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_publish)
 
+    s = sub.add_parser("seal")
+    s.add_argument("src")
+    s.add_argument("--profile", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--force", action="store_true")
+    s.add_argument("--deny")
+    s.add_argument("-m", "--message", default="")
+    s.add_argument("--sender", default="")
+    s.add_argument("--source-rev", default="")
+    s.set_defaults(fn=cmd_seal)
+
     s = sub.add_parser("check")
-    s.add_argument("file")
+    s.add_argument("files", nargs="+", metavar="file")
     s.add_argument("--profile", required=True)
     s.set_defaults(fn=cmd_check)
+
+    s = sub.add_parser("check-git")
+    s.add_argument("--path", required=True)
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--staged", action="store_true")
+    g.add_argument("--rev")
+    s.add_argument("--repo", default=".")
+    s.add_argument("--profile")
+    s.set_defaults(fn=cmd_check_git)
 
     s = sub.add_parser("fetch")
     g = s.add_mutually_exclusive_group(required=True)

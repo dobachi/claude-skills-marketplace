@@ -270,6 +270,67 @@ run fetch --from-git "$J" --branch main --out "$WORK/junk-recv"
 expect_rc 1 "fetch refuses plaintext"
 [ -e "$WORK/junk-recv/archive" ] && ng "plaintext archived" || ok
 
+# ---------- file mode: sealed files inside an ordinary repository ----------
+V="$WORK/vaultrepo"; git init -q "$V"; mkdir -p "$V/vault/a" "$V/vault/b"
+cp "$PROF/.sealed.json" "$PROF/recipients.asc" "$V/vault/"
+echo "notes" > "$V/README.md"
+run seal "$SRC" --profile "$V/vault" --out "$V/vault/a/2027-01-01.gpg" -m "first file" --sender here
+expect_rc 0 "seal"
+run seal "$SRC" --profile "$V/vault" --out "$V/vault/a/2027-01-01.gpg"
+expect_rc 1 "seal refuses to overwrite"
+run seal "$SRC" --profile "$V/vault" --out "$V/vault/a/2027-01-01.gpg" --force -m "first file"
+expect_rc 0 "seal --force"
+[ -e "$V/vault/a/2027-01-01.gpg.tmp" ] && ng "seal left a temp file" || ok
+run seal "$WORK/src-deny" --profile "$V/vault" --out "$V/vault/a/deny.gpg" --deny "$WORK/deny.txt"
+expect_rc 1 "seal honours the deny list"; [ -e "$V/vault/a/deny.gpg" ] && ng "refused seal wrote a file" || ok
+GNUPGHOME="$WORK/gpg-alice" run open --profile "$V/vault" --file "$V/vault/a/2027-01-01.gpg" --to "$WORK/fm-open"
+expect_rc 0 "open a sealed file"; expect_has "版 #1" "sealed file carries one record"
+diff -r "$SRC" "$WORK/fm-open" >/dev/null && ok || ng "file mode round trip differs"
+run seal "$SRC" --profile "$V/vault" --out "$V/vault/b/2027-01-01.gpg"; expect_rc 0 "seal second"
+run check "$V/vault/a/2027-01-01.gpg" "$V/vault/b/2027-01-01.gpg" --profile "$V/vault"
+expect_rc 0 "check several files"
+run check "$V/vault/a/2027-01-01.gpg" "$WORK/plain.gpg" --profile "$V/vault"
+expect_rc 1 "check several files, one plaintext"; expect_has "plain.gpg" "names the bad file"
+
+run check-git --repo "$V" --path vault --staged
+expect_rc 0 "check-git with nothing staged"
+git -C "$V" add -A
+run check-git --repo "$V" --path vault --staged
+expect_rc 0 "check-git staged ciphertext"; expect_has "暗号文 2 件" "check-git counts"
+git -C "$V" commit -qm x
+run check-git --repo "$V" --path vault --rev HEAD
+expect_rc 0 "check-git a revision"
+cp "$SRC/top.txt" "$V/vault/a/2027-01-02.gpg"; git -C "$V" add -A
+run check-git --repo "$V" --path vault --staged
+expect_rc 1 "check-git staged plaintext named .gpg"; expect_has "2027-01-02.gpg" "names the plaintext"
+git -C "$V" commit -qm y
+run check-git --repo "$V" --path vault --rev HEAD
+expect_rc 1 "check-git a revision with plaintext"
+run check-git --repo "$V" --path vault --rev HEAD~1
+expect_rc 0 "check-git the earlier clean revision"
+git -C "$V" rm -q "vault/a/2027-01-02.gpg"
+echo "x" > "$V/vault/a/notes.txt"; git -C "$V" add -A
+run check-git --repo "$V" --path vault --staged
+expect_rc 1 "check-git refuses a non-.gpg file under the path"
+git -C "$V" rm -q --cached "vault/a/notes.txt"; rm "$V/vault/a/notes.txt"
+cp "$V/vault/b/2027-01-01.gpg" "$V/vault/b/renamed.bin"; git -C "$V" add -A
+run check-git --repo "$V" --path vault --staged
+expect_rc 1 "check-git refuses valid ciphertext without the .gpg name"
+git -C "$V" rm -q --cached "vault/b/renamed.bin"; rm "$V/vault/b/renamed.bin"
+enc_raw "$V/vault/b/carol.gpg" "$SRC/top.txt" -r "$C" -e; git -C "$V" add -A
+run check-git --repo "$V" --path vault --staged
+expect_rc 1 "check-git wrong recipient"
+git -C "$V" rm -q --cached "vault/b/carol.gpg"
+git -C "$V" rm -q --cached "vault/.sealed.json"
+run check-git --repo "$V" --path vault --staged
+expect_rc 1 "check-git without the profile"
+run check-git --repo "$V" --path vault --staged --profile "$V/vault"
+expect_rc 0 "check-git with a pinned profile"
+run check-git --repo "$V" --path elsewhere --staged
+expect_rc 0 "check-git on an empty path"
+run check-git --repo "$WORK/plain-dir-not-repo" --path vault --staged
+expect_rc 2 "check-git outside a repository"
+
 # ---------- precondition missing → 2 ----------
 GNUPGHOME="$WORK/gpg-nokey" run open --profile "$WORK/fetched" --to "$WORK/nokey-out"
 expect_rc 2 "open without the secret key"
