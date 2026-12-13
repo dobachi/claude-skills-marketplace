@@ -329,6 +329,11 @@
       "name": "session-map",
       "source": "./plugins/session-map",
       "description": "Lists every Claude Code session running on this machine and says what each one is doing — laid out along the tmux structure (session, window, pane), then terminals outside tmux, Remote Control children and background sessions. A bundled script reads the facts Claude Code already writes (~/.claude/sessions, the transcripts, ps, tmux list-panes), flags what needs the user (waiting for input, stopped with Ctrl-Z, idle for days, duplicate names, two claude in one pane, no transcript), and with --summarize has a cheap model (haiku) turn each transcript into five lines — purpose, now, state, waiting on, next — cached by transcript mtime so unchanged sessions cost nothing. Use when the user asks \"動いているセッションを一覧して\", \"セッションのまとめ\", \"tmux で何が動いてる？\", \"どのセッションが返事待ち？\", \"放置しているセッションは？\", \"what sessions are running\", \"session overview\". Not for summarizing the current session in depth (session-summary), saving or restoring tmux layouts (tmux-revive), or sessions on other machines and in the cloud (ListAgents)."
+    },
+    {
+      "name": "sealed-data",
+      "source": "./plugins/sealed-data",
+      "description": "Moves a directory of sensitive data between environments through a git repository (typically a private GitHub repo) as ONE gpg public-key-encrypted file, so that GitHub and anyone without the key see only an opaque blob of padded size. A bundled script packs the directory into a deterministic tar, pads it, encrypts it to the recipients' public keys, checks the result byte by byte (one encrypted message, to exactly those recipients, nothing appended) and only then replaces the branch with one parentless commit with a fixed message. Sends over git or the GitHub Git Data API when git push is unavailable. Opens into tmpfs and stops at once when the secret key is absent. Use for \"暗号化して GitHub に置きたい\", \"別の環境に機微なデータを渡したい\", \"鍵のある環境だけで読めるように\", \"encrypt data before pushing\". Not for distributing keys, deciding whether data may leave an organization (the user decides), committing code (commit-safe) or per-file transparent encryption (git-crypt)."
     }
   ]
 }
