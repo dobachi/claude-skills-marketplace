@@ -89,8 +89,11 @@ Tell the user to start a new agent session to pick it up.
    directions at once. The record that answers the question is often not the one the
    search hit: a specific pitfall usually `applies` a general principle that the user
    also needs, and `contrasts_with` names the lookalike they may actually be facing.
-4. Read the record(s) and answer **only from KB content**. If the KB has no basis, say
-   "not in the KB" — do not fill from outside knowledge.
+4. Read the record(s) and answer **from KB content first**. If the KB has no basis, say
+   "not in the KB", then continue with general knowledge or search, keeping that part
+   clearly marked as outside the KB and not asserting facts you have not checked. Do not
+   mix outside knowledge into a sentence presented as KB content. Answer **only** from
+   the KB when the user explicitly asks for KB-only.
 5. Cite the record path or `kb/id`.
 
 ## 4. Cross-KB search (federation at query time)

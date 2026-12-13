@@ -58,7 +58,11 @@ loaded only when you create or manage a KB — so the always-loaded footprint st
 Verified 2026-07-20 on Claude Code, Codex, and agy: this minimal body is enough for implicit
 recall from a bare question.
 
-Two clauses keep it from misfiring: **skip** the KB when the task already carries the
+Three clauses keep it from misfiring: **fall through** — when the KB has no basis, the
+agent says "not in the KB" and then answers from outside knowledge, marked as such (a
+closed-book rule makes an agent stop at "not in the KB" on any general question, and it
+reads the restriction as the user's wish); KB-only answers apply only when the user asks
+for them; **skip** the KB when the task already carries the
 material it needs (or is unrelated to stored knowledge), and **fail open** — if the KB is
 unreadable or access is denied (e.g. a headless agent with no file permission), the agent
 says so and continues instead of halting. Without the fail-open clause an agent that dutifully
@@ -68,7 +72,8 @@ tries to read the KB and is denied will stop mid-task.
 # ナレッジベース（KB）
 
 永続知識は <KB_PATH> にある（作業中プロジェクトの `./kb/` も）。一般知識で答える前に必ずKBを確認する:
-各 `INDEX.md` を読み、必要なら grep。KB内の記述だけで答え、無ければ「KBに記載なし」と言う。
+各 `INDEX.md` を読み、必要なら grep。KBに根拠があればそれを優先して答え、参照したファイルを示す。
+KBに根拠が無ければ「KBに記載なし」と一言添えたうえで、一般知識や検索で答えてよい（KB外の情報と分かるように書き、確かめていない事実は断定しない）。ユーザーが「KBだけで」と指定したときに限り、KB外の情報を使わない。
 ただし、課題に必要な資料が既に与えられている・KBと無関係な作業ならKB参照は不要。KBが読めない/アクセス拒否のときは、その旨を一言添えて停止せず作業を続ける。
 KBの作成・編集・検証は knowledge-base スキルに従う。
 ```
@@ -79,8 +84,10 @@ English equivalent:
 # Knowledge base
 
 Durable knowledge lives in <KB_PATH> (and a project's `./kb/`). Before answering from
-general knowledge, always check the KB: read each `INDEX.md`, grep if needed, answer only
-from KB content, and say "not in the KB" when there is no basis.
+general knowledge, always check the KB: read each `INDEX.md`, grep if needed. When the KB
+has a basis, answer from it first and cite the file. When it has none, say "not in the KB",
+then answer from general knowledge or search, marked as outside the KB, without asserting
+facts you have not checked. Restrict yourself to KB content only when the user asks for that.
 Skip the KB when the task already includes the material it needs or is unrelated to stored
 knowledge. If the KB is unreadable or access is denied, say so briefly and continue — do not stop.
 For creating, editing, or validating a KB, follow the knowledge-base skill.

@@ -104,7 +104,7 @@ runs on all of these agents, not just Claude Code.)
 
 ## Status & roadmap
 
-Version 0.2.0. The convention, both formats, typed relations with derived reverse
+Version 0.2.1. The convention, both formats, typed relations with derived reverse
 links, the recall/creation workflow, the adapters, a validator, and a graph tool are in
 place; the adapters are verified on three agents. A throwaway local index for very large
 KBs is deliberately out of scope for this release.

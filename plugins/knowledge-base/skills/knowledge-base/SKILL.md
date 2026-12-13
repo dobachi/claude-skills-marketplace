@@ -51,7 +51,7 @@ symlink.
 **Read [`references/workflows.md`](references/workflows.md) before creating, adding to, or
 recalling from a KB.** It has the step-by-step: locate, create, add a record, recall,
 cross-KB search, maintain. In short — read `INDEX.md` first, fall back to `grep`, answer
-only from KB content, and keep the index's aliases current.
+from KB content first (say "not in the KB" and mark anything from outside), and keep the index's aliases current.
 
 ## Validating a KB
 
