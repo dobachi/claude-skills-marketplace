@@ -24,6 +24,7 @@ from pptx.util import Inches, Pt
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
 INJECTED = {
+    "11pt の図のラベル":   ["core-type-body-floor#figure-label-not-below-floor"],
     "13pt の本文":        ["core-type-body-floor#body-not-below-floor",
                            "core-type-one-scale#sizes-from-scale"],
     "下線・中央揃え・別書体": ["core-emphasis-ladder#no-underline-emphasis",
@@ -212,6 +213,14 @@ def build(src: pathlib.Path, out: pathlib.Path) -> None:
         box.line.width = Pt(weight)
         box.line.color.rgb = RGBColor(0xE0, 0xE4, 0xEB)
         box.text_frame.text = f"造形 {n + 1}"
+
+    # 図の部品として名付けた箱に、下限（12pt）より小さい文字を置く。
+    # 11pt は型スケールにあるので、図の下限だけが発火する。
+    lab = sl[4].shapes.add_textbox(Inches(1.0), Inches(4.6), Inches(2.4), Inches(0.5))
+    lab.name = "part/node 1"
+    lab.text_frame.text = "小さすぎる図のラベル"
+    for r in lab.text_frame.paragraphs[0].runs:
+        r.font.size = Pt(11)
 
     # 地の暗いページを上限より多く置く。
     for slide in list(sl)[-4:]:

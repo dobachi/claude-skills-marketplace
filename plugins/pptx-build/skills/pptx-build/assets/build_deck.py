@@ -75,7 +75,7 @@ SIZE_DEFAULTS = {
     "table": 15, "table_header": 15, "chart_label": 12,
     "source": 11, "page_number": 11, "eyebrow": 12,
     # composed parts (cards / steps / matrix) and the statement archetype
-    "part_label": 18, "part_text": 16, "part_index": 13, "axis": 13,
+    "part_label": 18, "part_text": 16, "part_index": 12, "axis": 12,   # 12 = the figure-label floor
     "statement": 40, "statement_min": 30, "statement_sub": 18,
 }
 
@@ -1896,12 +1896,13 @@ def _legend(slide, theme, items, x, y, w):
         else:
             n = {"tone": it.get("tone", "outline"), "shape": it.get("shape"),
                  "label": it.get("mark") or "", "label_color": it.get("label_color")}
-            sw = max(0.42, _disp_width(n["label"]) * max(8, size - 3) / 72.0 + 0.2)
+            mark = max(12, size - 3)    # never below the figure-label floor (12pt)
+            sw = max(0.42, _disp_width(n["label"]) * mark / 72.0 + 0.2)
             sp = _fig_node(slide, theme, {"align": "center"}, n, "legend%d" % k, cx, top, sw, sh,
                            kind="legend", fit=False)
             for p in sp.text_frame.paragraphs:      # a mark in the key reads smaller
                 for r in p.runs:
-                    r.font.size = Pt(max(8, size - 3))
+                    r.font.size = Pt(mark)
             sp.text_frame.margin_top = sp.text_frame.margin_bottom = 0
             sp.text_frame.word_wrap = False
         lw = _disp_width(it.get("label", "")) * size / 72.0 + 0.15

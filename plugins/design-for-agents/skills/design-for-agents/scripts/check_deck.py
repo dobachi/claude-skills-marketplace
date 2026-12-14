@@ -123,7 +123,11 @@ ANNOT_PREFIX = "annot/"
 PART_PREFIX = "part/"
 FIGURE_PARTS = ("part/node", "part/group", "part/marker", "part/connector", "part/chip",
                 "part/bar", "part/step", "part/tile", "part/fig-text", "part/recommend",
-                "part/figure-caption")   # a figure's caption + note (15 / 14 pt) is not body
+                "part/figure-caption",   # a figure's caption + note (15 / 14 pt) is not body
+                "part/cell", "part/legend", "part/axis", "part/quadrant")
+# A composed part (`part/card`, `part/lead` ...) holds a label and then its
+# explanation. The explanation is the part's second tier, so it is held to the
+# second-tier floor even though its paragraph level is 0.
 # A slide that carries one of these is a one-pager composition (panels / dashboard):
 # a page that is read, so core-type-body-floor applies its one-pager floor.
 ONEPAGER_MARKS = ("part/takeaway", "part/panel-text", "part/tile")
@@ -232,14 +236,34 @@ def check_body_floor(prs, tok, f):
         for sh in shapes_of(slide):
             if not is_body_text(sh, tok):       # タイトル・フッタ・表は本文ではない
                 continue
-            for para, run in iter_text(sh):
-                if run.font.size is None:
+            part = _name(sh).startswith(PART_PREFIX)
+            for k, para in enumerate(sh.text_frame.paragraphs):
+                # 部品（カードなど）は見出しの段落のあとが説明 = 第2階層
+                second = para.level >= 1 or (part and k >= 1)
+                limit = sub_i if second else floor_i
+                for run in para.runs:
+                    if run.font.size is None:
+                        continue
+                    pt = run.font.size.pt
+                    if pt < limit:
+                        f.add("core-type-body-floor#body-not-below-floor", i,
+                              f"本文 {pt}pt < 下限 {limit}pt「{run.text[:18]}」")
+
+
+def check_figure_floor(prs, tok, f):
+    """図の内側の文字（part/node など）は本文ではないが、下限は持つ。"""
+    floor = tok["fontSize"]["figureLabel"]["$value"]
+    for i, slide in enumerate(prs.slides, 1):
+        for sh in shapes_of(slide):
+            if not is_figure_part(sh):
+                continue
+            for _, run in iter_text(sh):
+                if run.font.size is None or not run.text.strip():
                     continue
                 pt = run.font.size.pt
-                limit = sub_i if para.level >= 1 else floor_i
-                if pt < limit:
-                    f.add("core-type-body-floor#body-not-below-floor", i,
-                          f"本文 {pt}pt < 下限 {limit}pt「{run.text[:18]}」")
+                if pt < floor:
+                    f.add("core-type-body-floor#figure-label-not-below-floor", i,
+                          f"図の文字 {pt}pt < 下限 {floor}pt「{run.text[:18]}」")
 
 
 def check_font_families(prs, tok, f):
@@ -788,6 +812,7 @@ def check_shape_tokens(prs, tok, f):
 CHECKS = [
     ("core-type-one-scale#sizes-from-scale", check_type_scale),
     ("core-type-body-floor#body-not-below-floor", check_body_floor),
+    ("core-type-body-floor#figure-label-not-below-floor", check_figure_floor),
     ("core-type-two-families-max#at-most-two-families", check_font_families),
     ("core-density-budget#bullets-within-budget", check_density),
     ("core-ornament-none#no-ornament-shapes", check_ornament),

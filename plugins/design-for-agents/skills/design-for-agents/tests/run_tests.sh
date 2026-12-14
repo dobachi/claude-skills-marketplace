@@ -16,12 +16,29 @@ python3 -c "import pptx" 2>/dev/null || { echo "python-pptx が無い (pip insta
 fail=0
 say() { printf "  %-8s %s\n" "$1" "$2"; }
 
+# 図の見本帳（パターンを 1 枚ずつ並べたもの）は 1 本の資料ではない。同じ骨格が続き、
+# 図ごとの作り方を見せるためのものなので、資料の規則をすべて当てると偽陽性になる。
+# 見本帳には文字の規則（型スケール・本文の下限・図の文字の下限）だけを当てる。
+GALLERIES="figure-patterns"
+TYPE_RULES="core-type-one-scale#|core-type-body-floor#"
+
 echo "陽性対照 — pptx-build のサンプルは違反なしで通ること"
 for y in "$BUILD"/samples/*.yaml; do
   n="$(basename "$y" .yaml)"
   python3 "$BUILD/build_deck.py" "$y" --out "$TMP/$n.pptx" >/dev/null 2>&1 \
     || { say NG "$n のビルドに失敗"; fail=1; continue; }
   python3 "$SKILL/scripts/check_deck.py" "$TMP/$n.pptx" >"$TMP/$n.out" 2>&1; rc=$?
+  if [[ " $GALLERIES " == *" $n "* ]]; then
+    if grep -E "^  違反 ($TYPE_RULES)" "$TMP/$n.out" >"$TMP/$n.type"; then
+      say NG "$n（見本帳）が文字の規則に違反した"
+      sed 's/^/        /' "$TMP/$n.type"; fail=1
+    elif [ "$rc" -eq 2 ]; then
+      say NG "$n（見本帳）を検査できなかった — $(head -1 "$TMP/$n.out")"; fail=1
+    else
+      say OK "$n（見本帳。文字の規則だけ）"
+    fi
+    continue
+  fi
   if [ "$rc" -eq 0 ]; then
     say OK "$n"
   elif [ "$rc" -eq 2 ]; then

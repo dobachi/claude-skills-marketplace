@@ -151,6 +151,10 @@
       "$value": 12,
       "$description": "グラフのラベル。本文ではないので本文下限の対象外"
     },
+    "figureLabel": {
+      "$value": 12,
+      "$description": "図の内側の文字（part/node・part/cell・part/axis・凡例など）の下限。本文ではないので本文下限の対象外だが、これより小さくしない"
+    },
     "tileNumber": {
       "$value": 32,
       "$description": "ダッシュボードの数字タイルの値（1 枚物）"
