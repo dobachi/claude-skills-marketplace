@@ -119,6 +119,31 @@ python3 $SCRIPT check-git --path <vault-dir> --rev <commit>    # CI, once per pu
 - Git history keeps every sealed file ever committed: a leaked key exposes all of them. Rotate
   keys (new profile, new directory or re-init) to bound that.
 
+### Local index (what each sealed file is)
+
+Neutral names (`g01.gpg`) hide the content from you too, and a README that explains them puts
+titles and summaries back in plaintext. Keep the index out of git and seal it like the data:
+
+| File | Holds | In git |
+|---|---|---|
+| `<area>/local/index/INDEX.md` | sealed name, title, summary, original location, date sealed | no (ignored) |
+| `<vault-dir>/index.gpg` | `local/index/` sealed, so other environments get it | ciphertext only |
+| `<area>/local/local-only.md` | items that must not leave this machine, even encrypted | no (ignored) |
+
+```bash
+python3 $SCRIPT seal <area>/local/index --profile <vault-dir> --out <vault-dir>/index.gpg --force -m "what changed"
+```
+
+- Ignore `<area>/local/` BEFORE writing the index; confirm with `git check-ignore`.
+- Seal the index in the same commit as the data it describes. Nothing detects a stale
+  `index.gpg`: comparing it with the local copy needs the key.
+- `seal` packs the whole directory, so keep `local-only.md` outside `local/index/`.
+- Tracked indexes and READMEs get one line pointing at the sealed area, no titles or summaries.
+- A `.gitignore` line publishes the path it names. When a directory name is itself sensitive, put
+  the rule in `.git/info/exclude` (per clone, not shared), and check unpushed commits for the name.
+- Before editing, pull and open `index.gpg` if another environment changed it. Two environments
+  editing the index at once lose one side: git cannot merge ciphertext.
+
 ## History in branch mode (instead of git history)
 
 The branch keeps one commit, so history lives in **version records** inside the ciphertext:
