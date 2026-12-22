@@ -9,6 +9,7 @@ test（読み手への効果）で決める。SKILL.md の「Effect over count�
   dict_scan.py FILE... --summary       見出し語ごとの件数だけ
   dict_scan.py FILE... --format tsv    台帳（判断欄つき）として出力
   dict_scan.py FILE... --headings      見出しを一覧し、文になっているものに印を付ける
+  dict_scan.py FILE... --structure     語ではなく組み立ての型を拾う（太字ラベルの箇条書きなど）
   dict_scan.py --selftest              辞書の各見出し語が自分の example に当たるか
 
   --dict PATH    プロジェクト辞書を重ねる（同じ id は上書き）。複数可
@@ -202,12 +203,7 @@ def allowed(span, target, phrases):
 
 
 def scan(path, entries, phrases):
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-    except OSError as e:
-        die(f"{path}: 読めない ({e.strerror})")
-    except UnicodeDecodeError:
-        die(f"{path}: UTF-8 として読めない")
+    text = read_text(path)
     hits = []
     for lineno, kind, target, raw in prose_lines(text):
         for eid, e in entries.items():
@@ -240,6 +236,97 @@ def headings(paths):
             level = len(raw) - len(raw.lstrip("#"))
             print(f"{path}:{lineno}\t{'文' if sentence else '  '}\t{'  ' * (level - 1)}{body}")
     return 0
+
+
+# 組み立ての型。しきい値は noslop の公開ルールに合わせた（references/dictionary.md）。
+ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*)$")
+LABEL_RE = re.compile(r"^(\*\*[^*]+\*\*\s*[：:—–-]|\*\*[^*]+[：:]\*\*|[^\s：:。、|*][^：:。|*]{0,19}[：:]\s*\S)")
+LEAD_RE = re.compile(
+    r"^(しかし|また|そして|そのため|さらに|つまり|一方で?|このように|したがって|ただし|加えて)、")
+BOLD_RE = re.compile(r"\*\*[^*\n]+\*\*")
+SENT_RE = re.compile(r"[^。！？!?]+[。！？!?]")
+
+
+def structure(text):
+    """[(行番号, 種類, 説明)] を返す。候補であり、手順・仕様・担当表の箇条書きは正当に当たる。"""
+    out, run, paras, heads = [], [], [], []
+    prev_no, block = None, []
+
+    def close_run():
+        if len(run) >= 3:
+            out.append((run[0], "label-list",
+                        f"「ラベル：説明」の項目が {len(run)} 個続く。太字を外すだけでは型が残る"))
+        run.clear()
+
+    def close_block():
+        if block:
+            paras.append((block[0][0], "".join(b for _, b in block)))
+        block.clear()
+
+    for lineno, kind, target, _raw in prose_lines(text):
+        s = target.strip()
+        if prev_no is not None and lineno != prev_no + 1:
+            close_block()
+        prev_no = lineno
+        if kind == "heading":
+            close_run(); close_block()
+            heads.append((lineno, s))
+            continue
+        if not s:
+            close_block()
+            continue
+        m = ITEM_RE.match(target)
+        if m:
+            close_block()
+            if LABEL_RE.match(m.group(1).strip()):
+                run.append(lineno)
+            else:
+                close_run()
+            continue
+        if target[:1].isspace() and run:      # 項目の続きの行
+            continue
+        close_run()
+        if s[0] in "|>":
+            close_block()
+            continue
+        block.append((lineno, s))
+    close_run(); close_block()
+
+    lead = [n for n, p in paras if LEAD_RE.match(p)]
+    if len(paras) >= 3 and len(lead) >= 2 and len(lead) / len(paras) >= 0.3:
+        out.append((lead[0], "paragraph-lead",
+                    f"接続詞で始まる段落が {len(paras)} 段落中 {len(lead)}（行 {', '.join(map(str, lead))}）"))
+    colon = [n for n, h in heads if re.search(r"[：:]", h)]
+    if len(heads) >= 4 and len(colon) / len(heads) >= 0.8:
+        out.append((colon[0], "heading-template", f"見出し {len(heads)} 本中 {len(colon)} 本が「X：Y」の形"))
+    counts = [len(SENT_RE.findall(p)) for _, p in paras]
+    counts = [c for c in counts if c]
+    if len(counts) >= 4:
+        mean = sum(counts) / len(counts)
+        sd = (sum((c - mean) ** 2 for c in counts) / len(counts)) ** 0.5
+        if mean >= 1.5 and sd / mean < 0.15:
+            out.append((paras[0][0], "uniform-paragraphs",
+                        f"{len(counts)} 段落の文の数がほぼ同じ（平均 {mean:.1f}）"))
+    return sorted(out)
+
+
+def read_text(path):
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except OSError as e:
+        die(f"{path}: 読めない ({e.strerror})")
+    except UnicodeDecodeError:
+        die(f"{path}: UTF-8 として読めない")
+
+
+def report_structure(paths):
+    n = 0
+    for path in paths:
+        for lineno, kind, msg in structure(read_text(path)):
+            print(f"{path}:{lineno}: {kind}  {msg}")
+            n += 1
+    print(f"組み立ての候補 {n} 件（判定ではない。直し方は references/rewriting.md の 4.8 と 5）")
+    return 1 if n else 0
 
 
 def clip(s, width=90):
@@ -295,6 +382,7 @@ def main():
     ap.add_argument("--format", choices=("text", "tsv", "json"), default="text")
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--headings", action="store_true")
+    ap.add_argument("--structure", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--no-local", action="store_true",
                     help="カレントディレクトリの辞書・許可リストを自動で読まない")
@@ -325,6 +413,8 @@ def main():
         die("ファイルを指定する（--help で使い方）")
     if args.headings:
         sys.exit(headings(args.files))
+    if args.structure:
+        sys.exit(report_structure(args.files))
 
     phrases, muted = load_allow(allow_paths)
     unknown = [x for x in list(muted) + args.only if x not in entries and x not in cats]

@@ -35,6 +35,11 @@ python3 scripts/dict_scan.py FILE... --headings       every heading; sentence-sh
 python3 scripts/dict_scan.py FILE... --only vogue     one category or one entry id
 python3 scripts/dict_scan.py FILE... --evidence measured --evidence guideline
                                                       only entries with that kind of support
+python3 scripts/dict_scan.py FILE... --structure      arrangement rather than words: runs of three or more
+                                                      「ラベル：説明」 items, headings all shaped X：Y, paragraphs
+                                                      opening on conjunctions, paragraphs of equal length
+python3 scripts/rewrite_check.py BEFORE AFTER         what a rewrite changed: figures and names, qualifiers,
+                                                      entries that increased or stayed, structures that remain
 python3 scripts/dict_scan.py --selftest               every entry matches its own example
 ```
 
@@ -81,6 +86,8 @@ added = 2026-10
 
 Most published lists of "AI words" in Japanese are not backed by measurement. A 2025 undergraduate thesis at Hiroshima University collected 148 reader statements about what makes a text feel AI-written and compared them with measured features of generated and human texts. One statement matched: heavier use of 読点. No statement about vocabulary, content or expression matched. Some claims ran the other way (体言止め was far more common in the human texts). The features that did separate the two were ones readers rarely name: low variation in sentence length and in sentences per paragraph, sentence endings that avoid assertion (「ている」), a high type-token ratio, and a high noun ratio in formal text. A separate count over 180 generated samples found 「〜を浮き彫りにする」 zero times, and 「いかがでしたか」 was being discussed as a mark of mass-produced web articles before ChatGPT was released.
 
+Studies from 2026 point the same way. ODL compared 50 generated and 15 human texts: heavy use of 「これにより」, repeated sentence endings and repeated syntax were rejected as markers, and arrangement separated the two (three-part structure 44% against 7%, a dutiful recap in the conclusion 72% against 20%). In the noslop measurements the widest gap was the 「**ラベル**：説明」 list, found in 1 of 440 human and 72 of 390 generated texts. That is why `--structure` exists. A count over Qiita articles (2019–2022 against 2026) found the rise of 効く, 壊れる, 静かに, 黙って and others, and a fall in 「しましょう」 and 「することが可能です」. It compares periods, not human against generated text, so entries from it are `curated`. Ordinary words that rose in the same count (実測, 境界, 既定, 検証, 設計) are left out, because a hit on them says nothing.
+
 Two consequences for this dictionary:
 
 - An entry is a reason to look, for the reason its category gives (the phrase carries no information, or is opaque, or is a stock figure). It is not evidence that a model wrote the text, and the report must not say so.
@@ -109,6 +116,12 @@ The statistical features above are not word-level, so the dictionary does not co
 | `imoto-2026` | Count over 180 generated samples (6 models × 10 topics × 3 runs) attributed to 井本賢, 2026-08. Read only through `fyve-2026`. The primary source was not located | Frequencies of 適切な, 重要です, 本記事では, を活用する, 不可欠 |
 | `fyve-2026` | 「AI文章の見分け方」検証記事, fyve. Secondary. <https://fyve.co.jp/ai-advisor/articles/ai-text-detection-myths-japan> | Summary of the two items above, and the dating of いかがでしたか |
 | `jst-2006` | Science Portal (JST) column on stock phrases in news writing, 2006-10-15. An essay. <https://scienceportal.jst.go.jp/explore/review/20061015_01/index.html> | 「成り行きが注目される」「議論が期待される」 |
+| `odl-2026` | オープンデータラボ（ODL）調査, 2026-07, 50 generated and 15 human texts. Read as extracts. <https://odl.or.jp/> | Rejection of これにより and repeated endings; three-part structure and recap endings |
+| `noslop` | owayo/noslop, `docs/rules.md`. 440 human and 390 generated texts, with per-rule document counts. Read as extracts, 2026-12. <https://github.com/owayo/noslop/blob/main/docs/rules.md> | 重要なのは, こそが, 単なる〜ではない, 第一歩, 本報告書では, です：, and the thresholds in `--structure` |
+| `yourbright` | yourbright-jp/humanizer-jp. 1,105 human and 1,105 Claude texts. <https://github.com/yourbright-jp/humanizer-jp> | 整理すると, 〜しておきたい |
+| `qiita-2026` | 逆瀬川「Qiitaの7万記事を数えてみた話」2026-09-11. Compares periods, not authorship. <https://nyosegawa.com/posts/qiita-writing-before-after-ai/> | 壊れる, 黙って, 倒す, 潰す, 素通り, 入口, 落とし穴, 別物, 要点 |
+| `oonuki-2026` | 大貫洋平, note, 2026-11. One writer's record of which Claude habits survived correction. <https://note.com/teralog1385/n/n0e1899c0d55b> | The 溜め category |
+| `okada-2026` | 岡田麻沙, theLetter, 2026. Informal, by the author's own account. <https://okadaasa.theletter.jp/posts/dc9e3b4f-e741-40a6-b188-57fc895dcac6> | だからこそ |
 
 `imoto-2026` entries are marked `measured` on the strength of a secondary report. If the primary source is found and says otherwise, change the level.
 

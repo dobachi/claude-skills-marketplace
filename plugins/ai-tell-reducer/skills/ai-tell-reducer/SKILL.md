@@ -4,16 +4,17 @@ description: >-
   Reduce the "AI-ness" of writing while preserving meaning, facts, register, and the
   author's voice, without fabricating anything. Diagnoses three layers: surface (uniform
   rhythm, scaffolding, em-dash / bold tics), expression (rhetoric with no
-  occasion, significance attached to plain facts, borrowed metaphors, inflated
+  occasion, unearned significance, borrowed metaphors, inflated
   vocabulary), and stance (reflexive hedging, no reader in mind, everything weighted
-  equally). Judges by effect on the reader, not by counts. Works on Japanese and English;
+  equally). Judges by effect, not counts. Works on Japanese and English;
   for Japanese it also fixes English-shaped phrasing (翻訳調) and off-register word choice
-  (everyday verbs stretched into figures, sentence-shaped headings). Bundles an updatable
-  dictionary scan that inventories candidate words in long documents. Use when the user
+  (everyday verbs stretched into figures, sentence-shaped headings). Rewrites
+  by recasting sentences and paragraphs, not swapping words, then checks the result
+  against the source. Bundles a dictionary scan. Use when the user
   wants a draft to sound less like AI; when they say "AIっぽさ"
   "AI感を消す" "人間らしく" "自然にリライト" "翻訳調" "英語っぽい日本語"
   "日本語として不自然" "de-slop" "humanize" or "sounds like ChatGPT"; or when they hand
-  over an AI-drafted text to polish. Also use proactively on prose showing these tells.
+  over an AI-drafted text to polish. Also use on prose showing these tells.
 ---
 
 # AI Tell Reducer
@@ -26,8 +27,9 @@ Most advice on this is a ban list: never write "delve," never use an em dash, ne
 
 Four principles do the real work:
 
-1. **Cause over symptom.** "Delve," "これにより," the em dash, "〜です。〜ます。" on repeat — these are symptoms. The causes are a small set of habits (below). Fix the cause and most symptoms disappear on their own; chase symptoms and the text stays hollow.
+1. **Cause over symptom.** "Delve," 「重要なのは」, the em dash, "〜です。〜ます。" on repeat — these are symptoms. The causes are a small set of habits (below). Fix the cause and most symptoms disappear on their own; chase symptoms and the text stays hollow.
 2. **Deliberate over autopilot.** Every so-called AI pattern is a legitimate tool a good writer chooses on purpose. A single tricolon is elegant; three stacked ones are pattern-failure. The test is never "does this pattern appear?" but "was it *chosen*, or did it run on autopilot?" Keep the deliberate instances; cut the reflexive ones.
+   The same holds for the fix. Swapping the flagged word leaves the shape of the sentence in place, and the habit returns under another word. Repair the sentence, or the paragraph, rather than the word.
 3. **Effect over count.** A count ("three identical sentence endings," "two dashes in a paragraph") is how you *notice* a place worth looking at. It is never how you decide. Counts differ by model, genre, and year — the flagged vocabulary of one model generation is gone in the next, and a pattern that marks AI in a report (no 体言止め at all) is the opposite of the one that marks it in a social post (体言止め in every line). Decide with the tests below, which ask what a sentence does for its reader. A draft that passes every count can still read as machine-made, and a draft edited to pass counts acquires a new uniform texture.
 4. **Form, not content.** This skill changes *how* something is said. It never adds facts, numbers, names, sources, or anecdotes to make prose feel lived-in. Humanizing by fabrication is the worst possible fix, especially for technical, policy, or academic writing.
 
@@ -77,12 +79,20 @@ When the user *does* ask for LinkedIn/blog register, the casual tools come back 
    - English surface symptoms → `references/english-patterns.md`
    For a file of more than a few hundred lines, or when the user asks for an inventory (洗い出し), also run the dictionary scan described under *Dictionary scan* below. It shows where to look. It does not replace the reading.
 3. **Ask the author, when the fix needs them (optional).** Several stance causes cannot be repaired by rewording, because what is missing is the author's own choice: who the reader is, which point matters most, what was considered and dropped. If the user is present and those causes dominate, ask up to three short questions before rewriting (wording in `references/expression-and-stance.md`). Their answers are source material, so using them is not fabrication. Which of a document's own recurring words are terms to keep is the same kind of choice: show the candidates with their counts and ask (`references/japanese-word-choice.md` §4). If the user is not available, or the skill was invoked by another skill, do not stop — rewrite what form can fix and flag the rest.
-4. **Rewrite, causes first.** Fix stance and expression, then rhythm and structure, then mop up the surface tics. Change the *minimum* that fixes the problem. Minimum applies to sentences that survive the tests; a sentence that fails them goes, even when that shortens the text a great deal. If a sentence already reads like a person wrote it, leave it alone — and leave the author's own odd-but-theirs phrasing alone too.
-5. **Verify** with four passes:
+4. **Rewrite, causes first.** Read `references/rewriting.md` before the first edit, for either language. It has the procedure, the choice of repair, and failed repairs next to working ones for each pattern. In outline:
+   - *Order.* Structure first (labelled bullets, three-part sections, recap endings), then stance and expression, then what is left on the surface. Polishing sentences that a structural fix would remove is wasted work.
+   - *Unit.* Work a paragraph at a time. State what it has to tell the reader in one sentence, write it the way you would explain it aloud to a colleague, topic first, and only then shorten it. Shortening never removes a condition, a scope, or an agent.
+   - *Choice of repair.* Cut, merge, recast, open up, or keep. "Open up" is the one that gets forgotten: over-compressed prose needs its verbs and particles back, and may end longer than the source.
+   - *Extent.* Judge every paragraph once, keep or repair, by reading it against the tests. Correct, bland report prose (「こうした状況を受け」「〜が不可欠である」「〜のが実情である」) is where tells survive, because nothing in it looks wrong. The meaning check in step 5 limits how a sentence may be repaired; it is not a reason to skip the repair. Leave paragraphs that work alone, along with the author's own odd-but-theirs phrasing. In a paragraph that fails, change as much as the repair takes. Touching only the flagged word is the most common way a tell survives.
+5. **Verify.** Treat the rewrite as a new draft that may contain the same tells:
+   - *Second reading:* read only the sentences you changed, in sequence, and look for the original pattern in new words. If it is back, recast the sentence; do not try another synonym. Two attempts, then use the plainest statement of the source's content.
+   - *Script, when the text is in files:* `python3 scripts/rewrite_check.py BEFORE AFTER` lists numbers and names that appeared or vanished, qualifiers that changed, dictionary candidates that increased or stayed, and list structures that remain. It points at places to check and proves nothing about meaning. Its pattern lists are Japanese; for English only the number, name and structure parts apply.
+   - *Meaning check:* compare each changed sentence with its source on the six points in `references/rewriting.md` §6 (topic, polarity, who does what to whom, scope and conditions, strength of claim, figures and names). If one moved and cannot be put back, keep the source sentence and flag it.
+   - *Fresh reader:* for a document of several pages or one going outside the organization, and when subagents are available, have one read the rewrite alone, without the source or this skill's categories, and quote the sentences it stumbled on. The writer of a passage is the worst placed to notice its habits.
    - *Read-aloud test:* if a line isn't something the author would actually say out loud in this context, it's not fixed yet.
    - *So-what test:* for each paragraph, what does the reader know or do differently after it? If nothing, it's padding — cut or sharpen.
    - *Over-correction check:* has the rewrite traded one template for another? Look for the replacement patterns listed under *Over-correction* below.
-   - *Fabrication check:* re-scan the rewrite against the source. Every fact, number, and name must trace back. Delete anything that crept in.
+   - *Fabrication check:* every fact, number, name, and agent in the rewrite must trace back to the source. Delete anything that crept in. Turning a passive active is where an invented agent usually enters; if the source names none, keep the passive.
 6. **Report** (see Output). Lead with the result the user asked for; keep the process notes short; surface the flags.
 
 ## The tests
@@ -165,6 +175,7 @@ python3 scripts/dict_scan.py FILE... --summary       which entries occur, and ho
 python3 scripts/dict_scan.py FILE...                 each candidate with its line and a direction
 python3 scripts/dict_scan.py FILE... --headings      every heading, sentence-shaped ones marked
 python3 scripts/dict_scan.py FILE... --format tsv    a ledger with an empty decision column
+python3 scripts/dict_scan.py FILE... --structure     labelled bullet lists, templated headings, uniform paragraphs
 ```
 
 - **A hit is a candidate.** Apply the category's test, printed with the results, before changing anything. A word the author built into the document on purpose stays.
@@ -179,7 +190,10 @@ python3 scripts/dict_scan.py FILE... --format tsv    a ledger with an empty deci
 A rewrite that removes one template usually installs another. Before reporting, check that the result has not become any of these:
 
 - **Staccato.** Runs of short declaratives, or 体言止め used as a punchline. In social posts this is itself a recognized AI voice.
-- **Synonym swap.** "leverage" became "utilize"; "まとめると" became "要するに"; "not X but Y" became "Y rather than X." The habit is intact.
+- **Synonym swap.** "leverage" became "utilize"; "まとめると" became "要するに"; "not X but Y" became "Y rather than X"; 「重要なのは」 became 「厄介なのは」. The habit is intact.
+- **Bold removed, list kept.** 「**ラベル**：説明」 became 「ラベル：説明」. The template is the list of labels, and the bold was only its most visible part.
+- **Over-compressed.** Conditions, agents, or particles were dropped for brevity, and the sentence now makes sense only to someone who has read the source.
+- **Appended correction.** The faulty sentence was left standing and a second one added to qualify or negate it.
 - **New decoration.** One stock metaphor replaced by another; a deleted closer replaced by a different quotable line.
 - **Grafted persona.** A first-person voice, an anecdote, an opinion, or slang that the source did not have.
 - **Casualized register.** A report that now reads like a blog post.
@@ -193,7 +207,7 @@ A rewrite that removes one template usually installs another. Before reporting, 
 Adapt to what the user asked for. Write the report in the language the user wrote their request in. Default when they hand over a draft to fix:
 
 1. **The rewrite, first and clean.** No track-changes markup inside it. If the source was a file, write the result to a file; if it was inline and short, inline is fine.
-2. **What changed (brief).** A few lines naming the dominant causes you found, by layer, and the moves you made — not a line-by-line diff. Enough that the author understands the edit and can push back. If whole sentences or paragraphs were removed, say so first and say what they were. If the stance layer is the real problem and the rewrite could only partly address it, say that here.
+2. **What changed (brief).** A few lines naming the dominant causes you found, by layer, and the moves you made — not a line-by-line diff. Enough that the author understands the edit and can push back. If whole sentences or paragraphs were removed, say so first and say what they were. Name any tell you could not remove without changing the meaning. If the stance layer is the real problem and the rewrite could only partly address it, say that here.
 3. **Flags (only if any).** Places where the honest fix needs the author. List them after the rewrite, each quoting the span it concerns; the rewrite itself stays free of markup. Never fill a flag with invented content:
    - `[要具体化: …]` / `[needs specific: …]` — a vague claim that needs a real specific.
    - `[要出典: …]` / `[needs source: …]` — an attribution or interpretation with no support in the source.
@@ -207,13 +221,15 @@ Do not bury the rewrite under process narration. The author wants the fixed text
 
 **Surface and stance.** Source (JP, research-report register, 常体): 「本節では、データスペースにおける相互運用性の課題について整理する。相互運用性は、極めて重要な要素である。これにより、異なる組織間でのデータ交換が円滑化される。多くの場合、標準化がその鍵を握ると言えるだろう。」
 
-Diagnosis: formulaic announcement (本節では…整理する), abstract inflation (極めて重要な要素), 「これにより」+ nominalized passive (円滑化される), reflexive hedge closing the author's own claim (多くの場合…と言えるだろう).
+Diagnosis: formulaic announcement (本節では…整理する), abstract inflation (極めて重要な要素), nominalized passive (円滑化される), stock metaphor (鍵を握る), reflexive hedge (と言えるだろう).
 
-Rewrite: 「相互運用性は、組織を越えたデータ交換が成立するか否かを左右する。形式が異なるまま接続できなければ、交換は始まらない。その成否を大きく規定するのは標準化である。」
+Failed rewrite: 「データ交換の成否を分けるのは相互運用性だ。その要となるのが標準化である。」 The flagged words are gone, but both sentences now hold the answer back to the end, 要 has replaced 鍵, and 多くの場合 has been lost.
 
-What changed: cut the self-announcement and opened on the claim; replaced abstract "極めて重要な要素" with what that importance *consists of* (交換の成否を左右する) — recoverable from the source's own logic, not invented; removed 「これにより」and the nominalized passive 円滑化される; committed the final claim by dropping "多くの場合…と言えるだろう" (the source already asserted it — this removes a reflexive hedge, not a real one). Stayed in 常体; added no facts, no citations.
+Rewrite: 「相互運用性が確保されると、異なる組織の間でデータを交換しやすくなる。相互運用性を確保するには、多くの場合、標準化が必要になる。」
 
-Note the restraint: nothing was made chattier. No contractions, no first person, no fragments-as-punch — those would fix the AI smell by *breaking* the report register. And had 標準化's role actually required outside support, the move would be to flag `[要出典: 標準化が成否を規定する根拠]`, never to attach an invented "研究によれば."
+What changed: the announcement went, and each sentence now starts from its topic and ends on its verb. "極めて重要" is replaced by the effect the source itself gives for it. 「多くの場合」 stays because it limits the claim; 「と言えるだろう」 goes because it only softens it. Stayed in 常体; added no facts and no citations.
+
+Note the restraint: nothing was made chattier. No contractions, no first person, no fragments-as-punch — those would fix the AI smell by *breaking* the report register. And had 標準化's role actually required outside support, the move would be to flag `[要出典: 標準化が必要になるという根拠]`, never to attach an invented "研究によれば."
 
 **Expression.** Source (JP, same register): 「本ツールは単なる変換器ではない。部門間のデータをつなぐ架け橋である。導入企業は増えており、これはデータ活用の重要性の高まりを示している。」
 

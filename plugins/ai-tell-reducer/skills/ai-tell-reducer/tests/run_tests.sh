@@ -74,6 +74,33 @@ CASES=(
   "has:punch-deatte|$f/dirty.md"
   "has:vague-kokodearu|$f/dirty.md"
 
+  # 直しても戻りやすい型と、2026年の語（2.3.0）
+  "has:cleft-juyonanoha|$f/dirty.md"
+  "has:cleft-general|$f/dirty.md"
+  "has:cleft-koso|$f/dirty.md"
+  "has:「のは、そこです」|$f/dirty.md"
+  "has:punch-tannaru|$f/dirty.md"
+  "has:crown-daiippo|$f/dirty.md"
+  "has:scaf-seirisuruto|$f/dirty.md"
+  "has:scaf-colon|$f/dirty.md"
+  "has:wago-kowareru|$f/dirty.md"
+  "has:wago-damatte|$f/dirty.md"
+  "has:wago-taosu|$f/dirty.md"
+  "has:wago-tsubusu|$f/dirty.md"
+  "has:scaf-koushita|$f/dirty.md"
+  "has:infl-jitsujou|$f/dirty.md"
+  "has:infl-izentoshite|$f/dirty.md"
+  # 実測で否定された説は folk として出る
+  "has:conn-koreniyori|$f/dirty.md --evidence folk"
+
+  # ---- 組み立ての型。太字を外した「ラベル：説明」も拾う ----
+  "1|$f/rw_before.md --structure"
+  "has:label-list|$f/rw_before.md --structure"
+  "has:label-list|$f/rw_bad.md --structure"
+  "0|$f/structure_ok.md --structure"
+  "0|$f/clean.md --structure"
+  "2|$f/no-such-file.md --structure"
+
   # ---- 根拠の強さ: 表示され、絞り込める ----
   "has:(measured)|$f/dirty.md"
   "has:根拠の強さ|$f/dirty.md --summary"
@@ -149,6 +176,37 @@ for c in "${CASES[@]}"; do
   esac
 done
 
+# 書き換え前後の比較。書式は CASES と同じ
+REWRITE="../scripts/rewrite_check.py"
+RCASES=(
+  "0|$f/rw_before.md $f/rw_good.md"
+  "0|$f/clean.md $f/clean.md"
+  "1|$f/rw_before.md $f/rw_bad.md"
+  "has:約: 1 → 0|$f/rw_before.md $f/rw_bad.md"
+  "has:見込: 1 → 0|$f/rw_before.md $f/rw_bad.md"
+  "has:のみ: 1 → 0|$f/rw_before.md $f/rw_bad.md"
+  "has:120件|$f/rw_before.md $f/rw_bad.md"
+  "has:150件|$f/rw_before.md $f/rw_bad.md"
+  "1|$f/rw_before.md $f/rw_before.md"
+  "has:残っている候補|$f/rw_before.md $f/rw_before.md"
+  "has:LogMaster|$f/rw_before.md $f/rw_bad.md"
+  "has:cleft/cleft-general|$f/rw_before.md $f/rw_bad.md"
+  "has:label-list|$f/rw_before.md $f/rw_bad.md"
+  "2|$f/rw_before.md"
+  "2|$f/rw_before.md $f/no-such-file.md"
+)
+for c in "${RCASES[@]}"; do
+  expect="${c%%|*}"; args="${c#*|}"
+  # shellcheck disable=SC2086
+  out=$(python3 "$REWRITE" $args 2>&1); got=$?
+  case "$expect" in
+    has:*) grep -qF -- "${expect#has:}" <<<"$out" || {
+             echo "NG  rewrite_check の出力に無い「${expect#has:}」: $args"; fail=1; } ;;
+    *)     [ "$got" = "$expect" ] || {
+             echo "NG  rewrite_check 期待 $expect / 実際 $got: $args"; fail=1; } ;;
+  esac
+done
+
 # カレントディレクトリの辞書・許可リストを自動で読むこと
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cp "$f/allow.txt" "$tmp/.ai-tell-allow.txt"; cp "$f/project.ini" "$tmp/.ai-tell-dict.ini"
@@ -157,5 +215,5 @@ out=$(cd "$tmp" && python3 "$abs_scan" "$abs_f/quarto.qmd" 2>&1); got=$?
 if [ "$got" != 1 ] || ! grep -qF "proj-kimo" <<<"$out" || grep -qF "wago-kiku" <<<"$out"; then
   echo "NG  カレントディレクトリの辞書・許可リストが読まれていない"; fail=1; fi
 
-[ "$fail" = 0 ] && echo "OK  ${#CASES[@]} 件 + 自動読み込み 1 件"
+[ "$fail" = 0 ] && echo "OK  ${#CASES[@]} 件 + 前後比較 ${#RCASES[@]} 件 + 自動読み込み 1 件"
 exit "$fail"

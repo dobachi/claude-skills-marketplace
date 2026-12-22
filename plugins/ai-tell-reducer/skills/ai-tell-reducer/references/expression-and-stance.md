@@ -57,7 +57,7 @@ Real contrast, keep: 「従来の定義ではコネクタを通信部品とみ�
 **Fix:** delete it and begin with the content. A question survives when it is one the reader really has at that point and the answer is not immediate.
 
 Before: では、なぜ移行は進まないのか。答えはシンプルだ。互換性である。
-After: 移行が進まない理由は互換性にある。
+After: 移行は、互換性の問題で進んでいない。
 
 ### E3. Punchline closers
 
