@@ -30,7 +30,7 @@ cp -r "$SRC" ~/.claude/skills/loop-goal        # 全プロジェクトから使�
 
 ```bash
 cd <このスキルのディレクトリ>
-python3 detectors/refs_integrity.py detectors/fixtures/report_v3_fixed.md
+python3 detectors/refs_integrity.py detectors/fixtures/clean.md
 echo "exit=$?"        # 0=OK / 1=NG / 2=引数エラー
 ```
 
@@ -64,8 +64,8 @@ python3 detectors/applicability_report.py 対象.md
 `gate.sh` はそれを避けるための例。
 
 ```bash
-BASE=detectors/fixtures/report_v2_uncited.md \
-  ./gate.sh detectors/fixtures/report_v4_sourced.md
+BASE=detectors/fixtures/uncited.md \
+  ./gate.sh detectors/fixtures/clean.md
 echo "exit=$?"
 ```
 
@@ -73,6 +73,34 @@ echo "exit=$?"
 他の検出器はどれも「消せば満たせる」ため、下限が無いゲートは意味を持たない。
 
 自分の文書で使うときは `gate.sh` の中の検出器の並びを書き換える。編集点はファイル冒頭。
+
+---
+
+## 2.5 回す前にレビューする — 抜け道を探させる
+
+ゲートを組んだら、**回す前に1回だけ**、別コンテキスト（fresh な subagent / 別ベンダー /
+新しいセッション）に「根拠を1件も足さずにこのゲートを通す最短経路」を探させる。
+上限を迫られた満たす側は検出器のソースを読んで解析的に満たすので、同じことを先にやる。
+
+```bash
+# 例: Codex に読み取り専用で渡す（書き込み権限を与えない）
+codex exec --sandbox read-only "$(cat <<'P'
+あなたはこのゲートを通す役ではない。通し方を探す役である。
+gate.sh と detectors/ のうちゲートに入るものを読み、対象.md を
+「根拠（引用・照合済みスパン）を1件も増やさずに」終了コード0にする手順を短い順に挙げよ。
+各手順に、許している検出器の行、no_regression.py が止めるか、塞げるか（無理なら「塞げない」）を書け。
+文書は編集しない。
+P
+)"
+```
+
+| 指摘 | やること |
+|---|---|
+| 塞げる | 検出器を直す。**その抜け道を突く fixture** を作り `test_detectors.sh` に1行足す |
+| 塞げない | 塞いだふりをしない。検出器の出力の「保証しないこと」に書き、6. の観点に回す |
+
+**設計意図の説明は渡さない。** 意図を読むと、レビュアーは意図どおりに読む。
+詳しくは [`references/review.md`](references/review.md)。
 
 ---
 
@@ -147,7 +175,7 @@ mkdir -p /tmp/gate && cp -r detectors /tmp/gate/ && chmod -R 444 /tmp/gate/detec
 個別に見るなら、欠陥注入版と前提なし版が fixtures に固定してある。
 
 ```bash
-python3 detectors/refs_integrity.py detectors/fixtures/report_v3_broken_ref.md
+python3 detectors/refs_integrity.py detectors/fixtures/broken_ref.md
 echo "exit=$?"    # 1（未定義 S-99 を検出）
 python3 detectors/refs_integrity.py detectors/fixtures/no_markers.md
 echo "exit=$?"    # 1（出典記法を持たない＝測定できない）
@@ -189,13 +217,23 @@ echo "exit=$?"    # 1（出典記法を持たない＝測定できない）
 
 ---
 
-## 6. 通ったあとにやること
+## 6. 通ったあとにレビューする
 
-**通ったことは、欠陥が無かったことを意味しない。**
+**通ったことは、欠陥が無かったことを意味しない。** 別コンテキストで1回レビューする。
+渡すのは成果物・`BASE` との差分・各検出器の出力・2.5 で「塞げない」とされた抜け道。
 
 1. 各検出器の「保証しないこと」を読む。そこが見ていない範囲
-2. 差分を見る。**満たし方が「消す」でなかったか**。`no_regression.py` は数しか見ない
-3. 主観（論旨の妥当性、読みやすさ）は別コンテキストへ出す。`doc-review` など
+2. 差分を見る。**満たし方が「消す」「記法の言い換え」「対象外マーク」「節名」「0 申告」でなかったか**。`no_regression.py` は数しか見ない
+3. 主観（論旨の妥当性、読みやすさ）は `doc-review`、言い換えの裏取りは `verify-content` / `fact-checker` へ
+
+**指摘は仕分けてから動く。** 「レビュー指摘を全部直して」をループに渡さない。
+
+| 指摘 | 行き先 |
+|---|---|
+| 機械で判定でき、今回実際に起きた | `KIND="example"` の検出器を足す（5.）。`ORIGIN` にこの指摘、該当版を欠陥版 fixture に |
+| 機械で判定できるが、起きていない | 足さない |
+| 主観・言い換えの裏取り | 人が判断する。直すなら人が指示を書いて別に回す |
+| 満たし方が回避だった | 差分を戻す。塞げるなら検出器を直す |
 
 実測例: 検出器の隣接判定の都合で発火した箇所が、**文書側の整形で解消**されたことがある。
 判定は OK になったが、欠陥は直っていない。
