@@ -9,7 +9,9 @@ description: >-
   "restart the preview", "give me the URL again", "I am on another PC / my phone",
   "where can I see this", 「プレビュー」「プレビュー再起動」「URL を示して」「再度 URL」
   「他の PC から見たい」「どこで見られる？」, and proactively at the end of any change the user
-  will want to look at. For a slide deck, points to pptx-build's browser preview. Hands off launching and driving an app for verification to run, and
+  will want to look at. For a slide deck, points to pptx-build's browser preview.
+  For review comments, serves a static site with a 💬 on every item, an append-only history and a
+  watcher (review_server.py). Hands off launching and driving an app for verification to run, and
   build failures to auto-build.
 ---
 
@@ -62,6 +64,40 @@ the artifact (say so). On a local URL started with `--serve` they are saved on t
 `OUT/reviews/` and shared with everyone who can reach the URL (say so; keep the bind address
 private); a plain static server leaves them in the reviewer's browser until Export. Details:
 pptx-build's `references/web-preview.md`.
+
+## Comments on a static HTML page or site
+
+When the user wants reviewers to comment on the page itself ("コメント書けるようにして",
+"項目ごとにコメント", "コメントを監視して"), serve the built directory with the bundled server
+instead of a plain static server. Nothing in the site is rebuilt or edited: every HTML response
+gets the comment layer injected before `</body>`.
+
+```bash
+scripts/review_server.py SITE_DIR --addr <addr> --port <port>       # store: SITE_DIR/.reviews/comments.jsonl
+python3 -u scripts/watch_comments.py SITE_DIR/.reviews/comments.jsonl   # as a Monitor: one line per new comment
+```
+
+| What the reviewer gets | Detail |
+|---|---|
+| A 💬 on every item | Headings, paragraphs, list items, `dt`/`dd`, quotes, code blocks, table rows, images, figures, captions. A heading that opens a block with an `id` speaks for the whole block |
+| A side panel | Tabs *here* (the item and everything under it) / *open* / *all*; selected text becomes the quote; Ctrl+Enter sends; **Esc closes** |
+| History | Resolve and reopen are new lines, never edits: the store is append-only, and each comment shows its add → resolve → reopen trail |
+| Export | Markdown grouped by item, for a reviewer who cannot reach the server (the page then keeps comments in the browser and says so) |
+| Deep link | `page.html#rv=<item id>` opens the panel on that item |
+
+The page can steer it: `data-cid` gives an item a stable id that survives rebuilds (use it for
+anything numbered, such as findings or fact ids), `data-clabel` its label, `data-rv-skip` excludes a
+subtree. Without `data-cid`, ids are positional (`<anchor id>/<tag><n>`): reordering the page
+moves old comments to neighbouring items, and the stored label is what still says what they meant.
+
+Rules for this mode:
+
+- The comments are shared with everyone who can reach the address. Bind to the one address the
+  user needs, as in *Reach* below; the store itself and every dot-path are never served.
+- Arm the watcher as a Monitor and re-arm it on expiry. Report each comment to the user; change the
+  work only on what the comment asks, and leave *resolve* to the reviewer unless asked.
+- Restarting the server keeps the comments: they live in the store, not in memory.
+- Slide decks keep pptx-build's own per-slide comments (`preview_web.sh --comments`).
 
 If two answers are plausible and they differ in cost (a rebuild of several minutes versus a link
 that already exists), give the cheap one first and offer the other.

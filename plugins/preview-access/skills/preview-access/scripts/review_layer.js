@@ -1,0 +1,142 @@
+// Comment layer injected by review_server.py into every served HTML page.
+// Every item (heading, paragraph, list item, table row, figure, image...) gets a 💬 button.
+// A page can steer it: data-cid="stable-id" / data-clabel="label" on an element, data-rv-skip to exclude a subtree.
+(() => {
+  if (window.__rvLoaded) return; window.__rvLoaded = true;
+  const API = '/_review/api/comments';
+  const PAGE = location.pathname.replace(/\/index\.html?$/, '/');
+  const JA = (document.documentElement.lang || navigator.language || '').toLowerCase().startsWith('ja');
+  const T = JA ? {
+    fab: 'コメント', title: 'コメント', export: 'Markdown で書き出す', close: '閉じる', here: 'この箇所', open: '未解決', all: 'すべて',
+    hint: '項目の 💬 を押すか、ページ全体へのコメントを書く', ph: 'コメント（Ctrl+Enter で送信、Esc で閉じる）', name: '名前（任意）', send: '送信',
+    resolve: '解決', reopen: '未解決に戻す', anon: '名前なし', none: 'コメントはまだ無い。', page: 'ページ全体', item: 'この項目にコメント',
+    offline: 'コメント用のサーバーにつながっていない。コメントはこのブラウザの中だけに保存される。「Markdown で書き出す」で渡してほしい。',
+    h: { add: '記入', resolve: '解決', reopen: '未解決に戻す' }, mdTitle: 'へのコメント', res: '[解決] '
+  } : {
+    fab: 'Comments', title: 'Comments', export: 'Export Markdown', close: 'Close', here: 'Here', open: 'Open', all: 'All',
+    hint: 'Press 💬 on an item, or write about the whole page', ph: 'Comment (Ctrl+Enter to send, Esc to close)', name: 'Name (optional)', send: 'Send',
+    resolve: 'Resolve', reopen: 'Reopen', anon: 'anonymous', none: 'No comments yet.', page: 'Whole page', item: 'Comment on this item',
+    offline: 'Not connected to the comment server. Comments stay in this browser only; use Export to hand them over.',
+    h: { add: 'added', resolve: 'resolved', reopen: 'reopened' }, mdTitle: ' — comments', res: '[resolved] '
+  };
+  const ITEM = 'h1,h2,h3,h4,h5,h6,p,li,dt,dd,blockquote,pre,figcaption,caption,tbody tr,img,svg';
+  const SKIP = '#rv-panel,#rv-fab,.rv-i,[data-rv-skip],script,style,noscript,template';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const txt = el => { if (el.getAttribute('aria-label') || el.getAttribute('alt')) return (el.getAttribute('aria-label') || el.getAttribute('alt')).trim();
+    const c = el.cloneNode(true); c.querySelectorAll('.rv-i').forEach(x => x.remove()); return (c.textContent || '').trim().replace(/\s+/g, ' '); };
+  const lt = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19); };
+  let CM = [], online = true, cur = null, tab = 'here';
+  const byId = {}, GLOBAL = { dataset: { cid: '_page', clabel: T.page } };
+
+  // ---- give every item a stable id and a button
+  const anchorOf = el => { let a = el.parentElement; while (a && a !== document.body) { if (a.id && !a.closest(SKIP)) return a; a = a.parentElement; } return null; };
+  const counters = {};
+  // a paragraph inside a list item, a table row or a quote belongs to that outer item; icons inside links and buttons are not items
+  const OUTER = 'li,dt,dd,blockquote,caption,tbody tr';
+  const items = [...document.body.querySelectorAll(ITEM)].filter(el => !el.closest(SKIP) &&
+    !(el.matches('p,pre,blockquote,figcaption,h1,h2,h3,h4,h5,h6') && el.parentElement && el.parentElement.closest(OUTER)) &&
+    !(el.matches('img,svg') && el.parentElement && el.parentElement.closest('button,a,svg,' + OUTER)) &&
+    (el.matches('img,svg') || txt(el).length > 0));
+  items.forEach(el => {
+    const a = anchorOf(el);
+    let cid = el.dataset.cid || el.id;
+    if (!cid) {
+      // a heading that opens an anchored block speaks for that block
+      if (/^H[1-6]$/.test(el.tagName) && a && !byId[a.id] && a.querySelector('h1,h2,h3,h4,h5,h6') === el) cid = a.id;
+      else { const base = a ? a.id : 'body', k = base + '/' + el.tagName.toLowerCase(); counters[k] = (counters[k] || 0) + 1; cid = k + counters[k]; }
+    }
+    el.dataset.cid = cid;
+    const head = a && a.querySelector('h1,h2,h3,h4,h5,h6');
+    const ctx = head && head !== el ? txt(head).slice(0, 40) + ' ／ ' : '';
+    const t = txt(el); el.dataset.clabel = el.dataset.clabel || (ctx + (t ? (t.length > 60 ? t.slice(0, 60) + '…' : t) : el.tagName.toLowerCase()));
+    byId[cid] = el;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'rv-i'; b.title = T.item; b.innerHTML = '💬<span></span>';
+    let q = ''; b.addEventListener('pointerdown', () => { const s = getSelection(); q = (s && s.rangeCount && el.contains(s.anchorNode)) ? s.toString().trim() : ''; });
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); select(el, q); };
+    if (el.matches('img,svg')) el.insertAdjacentElement('afterend', b);
+    else if (el.tagName === 'TR') (el.lastElementChild || el).appendChild(b);
+    else el.appendChild(b);
+    b._for = el;
+  });
+
+  // ---- panel
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<button id="rv-fab" type="button">💬 ${T.fab} <span id="rv-n">0</span></button>
+<aside id="rv-panel" aria-label="${T.title}"><div class="rv-h"><b>${T.title}</b><button class="rv-btn rv-2" id="rv-exp" type="button">${T.export}</button><button class="rv-x" id="rv-close" type="button" aria-label="${T.close}">×</button></div>
+<div class="rv-b"><div id="rv-warn"></div><div class="rv-tabs"><button data-t="here" class="rv-sel" type="button">${T.here}</button><button data-t="open" type="button">${T.open}</button><button data-t="all" type="button">${T.all}</button></div>
+<div class="rv-form"><div class="rv-lab" id="rv-lab">${T.hint}</div><div class="rv-q" id="rv-q" hidden></div>
+<textarea id="rv-text" placeholder="${T.ph}"></textarea><div class="rv-row"><input id="rv-author" placeholder="${T.name}"><span class="rv-sp"></span><button class="rv-btn" id="rv-send" type="button">${T.send}</button></div></div>
+<div id="rv-list"></div></div></aside>`;
+  document.body.append(...wrap.children);
+  const $ = s => document.querySelector(s);
+
+  async function load() {
+    try { const r = await fetch(API + '?page=' + encodeURIComponent(PAGE), { cache: 'no-store' }); if (!r.ok) throw 0; CM = await r.json(); online = true; }
+    catch (e) { online = false; CM = JSON.parse(localStorage.getItem('rv-local:' + PAGE) || '[]'); }
+    $('#rv-warn').innerHTML = online ? '' : `<div class="rv-warn">${T.offline}</div>`; render();
+  }
+  const under = (c, id) => c.target === id || c.target.startsWith(id + '/');
+  function render() {
+    const open = CM.filter(c => !c.resolved); $('#rv-n').textContent = open.length;
+    document.querySelectorAll('.rv-i').forEach(b => {
+      const id = b._for.dataset.cid, n = open.filter(c => under(c, id)).length;
+      b.querySelector('span').textContent = n || ''; b.classList.toggle('rv-has', n > 0); b.classList.toggle('rv-cur', !!cur && cur.dataset.cid === id);
+    });
+    const hid = (cur || GLOBAL).dataset.cid;
+    let L = tab === 'here' ? CM.filter(c => hid === '_page' ? c.target === '_page' : under(c, hid)) : tab === 'open' ? open : CM;
+    L = [...L].reverse();
+    $('#rv-list').innerHTML = L.length ? L.map(c => `<div class="rv-c${c.resolved ? ' rv-res' : ''}"><div class="rv-m"><b>${esc(c.author || T.anon)}</b><span>${esc((c.ts || '').replace('T', ' '))}</span>${(tab !== 'here' || c.target !== hid) ? `<a data-go="${esc(c.target)}">${esc(c.label || c.target)}</a>` : ''}<span class="rv-sp"></span><a data-res="${esc(c.id)}" data-v="${c.resolved ? 0 : 1}">${c.resolved ? T.reopen : T.resolve}</a></div>${c.quote ? `<div class="rv-q">${esc(c.quote)}</div>` : ''}<div class="rv-t">${esc(c.text)}</div>${(c.history || []).length > 1 ? `<div class="rv-hist">${c.history.map(h => esc((T.h[h.op] || h.op) + ' ' + (h.ts || '').replace('T', ' ') + (h.by ? ' ' + h.by : ''))).join(' → ')}</div>` : ''}</div>`).join('') : `<p class="rv-empty">${T.none}</p>`;
+    $('#rv-list').querySelectorAll('[data-go]').forEach(a => a.onclick = () => go(a.dataset.go));
+    $('#rv-list').querySelectorAll('[data-res]').forEach(a => a.onclick = () => resolve(a.dataset.res, a.dataset.v === '1'));
+  }
+  function go(id) {
+    const el = byId[id]; if (!el) { select(null, ''); return; }
+    let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); }
+    el.scrollIntoView({ block: 'center' }); select(el, '');
+  }
+  function select(el, q) {
+    document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on'));
+    cur = el; if (el && el.classList) el.classList.add('rv-on');
+    $('#rv-lab').textContent = '→ ' + (el || GLOBAL).dataset.clabel; $('#rv-q').hidden = !q; $('#rv-q').textContent = q || '';
+    tab = 'here'; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.classList.toggle('rv-sel', b.dataset.t === tab));
+    $('#rv-panel').classList.add('rv-open'); render(); setTimeout(() => $('#rv-text').focus(), 50);
+  }
+  function close() { $('#rv-panel').classList.remove('rv-open'); document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on')); cur = null; render(); }
+  const saveLocal = () => localStorage.setItem('rv-local:' + PAGE, JSON.stringify(CM));
+  async function send() {
+    const text = $('#rv-text').value.trim(); if (!text) return; const t = cur || GLOBAL; const author = $('#rv-author').value.trim();
+    localStorage.setItem('rv-author', author);
+    const body = { page: PAGE, target: t.dataset.cid, label: t.dataset.clabel, quote: $('#rv-q').hidden ? '' : $('#rv-q').textContent, text, author };
+    if (online) { try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw 0; CM.push(await r.json()); } catch (e) { online = false; } }
+    if (!online) { const ts = lt(); CM.push({ ...body, id: Math.random().toString(36).slice(2, 12), ts, resolved: false, history: [{ op: 'add', ts, by: author }] }); saveLocal(); }
+    $('#rv-text').value = ''; $('#rv-q').hidden = true; render();
+  }
+  async function resolve(id, v) {
+    const c = CM.find(x => x.id === id); if (!c) return; const by = $('#rv-author').value.trim(), ts = lt();
+    c.resolved = v; (c.history = c.history || []).push({ op: v ? 'resolve' : 'reopen', ts, by });
+    if (online) { try { await fetch(API + '/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, resolved: v, author: by }) }); } catch (e) { } } else saveLocal();
+    render();
+  }
+  function exportMd() {
+    const g = {}; CM.forEach(c => (g[c.label || c.target] = g[c.label || c.target] || []).push(c));
+    const md = '# ' + (document.title || PAGE) + T.mdTitle + '\n\n' + PAGE + '\n\n' + Object.entries(g).map(([k, v]) => '## ' + k + '\n\n' + v.map(c =>
+      `- ${c.resolved ? T.res : ''}${c.author || T.anon} (${(c.ts || '').replace('T', ' ')})${c.quote ? '\n  > ' + c.quote.replace(/\n/g, ' ') : ''}\n  ${c.text.replace(/\n/g, '\n  ')}`).join('\n')).join('\n\n') + '\n';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+    a.download = ((document.title || 'page').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60)) + '-comments.md'; a.click();
+  }
+  $('#rv-author').value = localStorage.getItem('rv-author') || '';
+  $('#rv-fab').onclick = () => $('#rv-panel').classList.contains('rv-open') ? close() : select(cur, '');
+  $('#rv-close').onclick = close;
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#rv-panel').classList.contains('rv-open')) { e.preventDefault(); close(); if (document.activeElement) document.activeElement.blur(); } });
+  $('#rv-send').onclick = send; $('#rv-text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); });
+  $('#rv-exp').onclick = exportMd;
+  document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(x => x.classList.toggle('rv-sel', x === b)); render(); });
+  const h = location.hash.match(/^#rv=(.+)$/);
+  load().then(() => { if (h) go(decodeURIComponent(h[1])); });
+  setInterval(() => {
+    if (!online || document.hidden) return;
+    fetch(API + '?page=' + encodeURIComponent(PAGE), { cache: 'no-store' }).then(r => r.json()).then(d => {
+      if (JSON.stringify(d.map(c => [c.id, c.resolved])) !== JSON.stringify(CM.map(c => [c.id, c.resolved]))) { CM = d; render(); }
+    }).catch(() => { });
+  }, 15000);
+})();

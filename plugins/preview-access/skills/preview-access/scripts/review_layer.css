@@ -1,0 +1,26 @@
+/* Comment layer injected by review_server.py. Every selector is prefixed rv- so it does not touch the page. */
+.rv-i{border:0;background:none;cursor:pointer;font:12px/1 system-ui,sans-serif;padding:1px 3px;margin-left:4px;opacity:.3;color:#5f6672;vertical-align:baseline;transition:opacity .15s}
+:hover>.rv-i,.rv-i:focus{opacity:1}.rv-i.rv-has{opacity:1;color:#1757ac;font-weight:700}.rv-i.rv-cur{opacity:1;background:#1757ac;color:#fff;border-radius:8px}
+@media(hover:none){.rv-i{opacity:.5}}
+.rv-on{outline:2px solid #1757ac;outline-offset:3px}
+#rv-fab{position:fixed;right:20px;bottom:20px;z-index:2147483000;border:0;border-radius:22px;background:#1757ac;color:#fff;padding:9px 16px;font:13.5px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#rv-panel{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);background:#fff;color:#191919;border-left:1px solid #e4e7eb;box-shadow:-6px 0 20px rgba(0,0,0,.08);z-index:2147483001;transform:translateX(105%);transition:transform .25s ease;display:flex;flex-direction:column;font:13.5px/1.6 system-ui,sans-serif;text-align:left}
+#rv-panel.rv-open{transform:none}
+#rv-panel .rv-h{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid #e4e7eb}#rv-panel .rv-h b{flex:1;font-size:15px}
+#rv-panel .rv-x{border:0;background:none;font-size:20px;cursor:pointer;color:#5f6672}
+#rv-panel .rv-b{flex:1;overflow:auto;padding:12px 16px}
+#rv-panel .rv-tabs{display:flex;gap:6px;margin-bottom:10px}#rv-panel .rv-tabs button{border:1px solid #e4e7eb;background:#fff;border-radius:14px;padding:2px 10px;font:12px system-ui,sans-serif;cursor:pointer}#rv-panel .rv-tabs button.rv-sel{background:#1757ac;color:#fff;border-color:#1757ac}
+#rv-panel .rv-form{border:1px solid #e4e7eb;border-radius:10px;padding:10px;background:#f6f7f9;margin-bottom:12px}
+#rv-panel .rv-lab{font-weight:700;font-size:12.5px;margin-bottom:6px;word-break:break-all}
+#rv-panel .rv-q{font-size:12px;color:#5f6672;border-left:3px solid #cfd5db;padding-left:8px;margin:6px 0;white-space:pre-wrap}
+#rv-panel textarea{box-sizing:border-box;width:100%;min-height:90px;border:1px solid #cfd5db;border-radius:6px;padding:6px 8px;font:inherit;resize:vertical}
+#rv-panel input{border:1px solid #cfd5db;border-radius:6px;padding:3px 8px;font:inherit;width:140px}
+#rv-panel .rv-row{display:flex;align-items:center;gap:8px;margin-top:6px}#rv-panel .rv-sp{flex:1}
+#rv-panel .rv-btn{border:0;border-radius:6px;background:#1757ac;color:#fff;padding:5px 14px;cursor:pointer;font:inherit}#rv-panel .rv-btn.rv-2{background:#eef3fa;color:#1757ac}
+#rv-panel .rv-c{border-bottom:1px solid #e4e7eb;padding:8px 0}#rv-panel .rv-c.rv-res{opacity:.55}
+#rv-panel .rv-m{font-size:11.5px;color:#5f6672;display:flex;gap:8px;flex-wrap:wrap}#rv-panel .rv-m a{cursor:pointer;color:#1757ac}
+#rv-panel .rv-t{white-space:pre-wrap;margin:3px 0}
+#rv-panel .rv-hist{font-size:11px;color:#8a9099}
+#rv-panel .rv-warn{font-size:12px;background:#fff4e5;color:#8a4b00;padding:6px 8px;border-radius:6px;margin-bottom:8px}
+#rv-panel .rv-empty{color:#5f6672;font-size:12.5px}
+@media print{.rv-i,#rv-fab,#rv-panel{display:none}}
