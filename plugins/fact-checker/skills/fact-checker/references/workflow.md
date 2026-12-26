@@ -359,11 +359,12 @@ Table of any detected cross-section contradictions.
 
 ## Methodology
 
-This report was generated using automated fact-checking:
-- Claims were extracted and classified by type and priority
-- URLs were fetched using a headless browser (Puppeteer) for content analysis
+- Mode: [Full | Sequential]
+- Claims extracted: [N]; verified: [M] (list any not verified and why)
+- Source fetching: [Full: Puppeteer scripts (fetch_page.js / batch_fetch.js), parallel Task agents |
+  Sequential: the built-in web fetch tool, one claim at a time]
 - Web searches were conducted to cross-reference claims
-- Each claim was evaluated against available evidence
+- Each claim was evaluated against the evidence actually retrieved
 
 ## Sources Consulted
 
