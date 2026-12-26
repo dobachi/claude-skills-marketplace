@@ -26,3 +26,6 @@
 @media print{.rv-i,#rv-fab,#rv-panel{display:none}}
 
 .rv-c.rv-hit{outline:2px solid #f59e0b;outline-offset:2px;background:#fffbeb;transition:background .3s}
+#rv-panel .rv-r{margin:6px 0 0 14px;padding:4px 0 2px 10px;border-left:2px solid #dbe4f0}
+#rv-panel .rv-c.rv-replying{background:#eef3fa}
+#rv-panel #rv-cancel{font-weight:400;cursor:pointer;color:#1757ac;margin-left:6px}

@@ -12,11 +12,15 @@ What it does:
   - Comments are stored append-only in STORE (default DIR/.reviews/comments.jsonl):
     one JSON line per operation (add, resolve, reopen). Nothing is ever deleted,
     so the file is the history.
+  - A reply names its parent comment's id. The server copies page, target and label
+    from the parent, so a reply cannot land on the wrong item. Replies belong to the
+    parent's thread: they are listed under it and resolved with it.
   - Any path segment starting with "." (the store included) is never served.
 
 API (JSON):
-  GET  /_review/api/comments[?page=/path.html]   current state, oldest first, each with "history"
+  GET  /_review/api/comments[?page=/path.html]   current state, oldest first, each with "history" and "replies"
   POST /_review/api/comments           {page, target, label, quote, text, author}
+  POST /_review/api/comments           {parent: <comment id>, text, author}     a reply (404 if no such comment)
   POST /_review/api/comments/resolve   {id, resolved: true|false, author}
 
 Exit codes: 0 normal stop, 2 usage error (DIR missing, store not writable).
@@ -49,7 +53,11 @@ def load(store, page=None):
                     continue
                 if e.get("op") == "add" and isinstance(e.get("c"), dict):
                     c = e["c"]
-                    items[c["id"]] = {**c, "resolved": False,
+                    if c.get("parent"):
+                        if c["parent"] in items:
+                            items[c["parent"]]["replies"].append(c)
+                        continue
+                    items[c["id"]] = {**c, "resolved": False, "replies": [],
                                       "history": [{"op": "add", "ts": c["ts"], "by": c.get("author", "")}]}
                 elif e.get("op") == "resolve" and e.get("id") in items:
                     it = items[e["id"]]
@@ -135,12 +143,22 @@ def make_handler(root, store):
                 text = str(d.get("text", "")).strip()
                 if not text:
                     return self._json(400, {"error": "empty"})
+                parent = str(d.get("parent", "") or "")
                 c = {"id": uuid.uuid4().hex[:10], "ts": now(), "page": str(d.get("page", ""))[:300],
                      "target": str(d.get("target", ""))[:120], "label": str(d.get("label", ""))[:200],
                      "quote": str(d.get("quote", ""))[:600], "text": text[:MAXLEN],
                      "author": str(d.get("author", ""))[:40]}
+                if parent:
+                    top = {x["id"]: x for x in load(store)}
+                    if parent not in top:
+                        return self._json(404, {"error": "no such comment"})
+                    # a reply sits where its parent sits, whatever the client sent
+                    c.update(parent=parent, page=top[parent].get("page", ""), target=top[parent].get("target", ""),
+                             label=top[parent].get("label", ""), quote="")
+                    append(store, {"op": "add", "id": c["id"], "c": c})
+                    return self._json(200, c)
                 append(store, {"op": "add", "id": c["id"], "c": c})
-                return self._json(200, {**c, "resolved": False,
+                return self._json(200, {**c, "resolved": False, "replies": [],
                                         "history": [{"op": "add", "ts": c["ts"], "by": c["author"]}]})
             if p == "/_review/api/comments/resolve":
                 cid = str(d.get("id", ""))

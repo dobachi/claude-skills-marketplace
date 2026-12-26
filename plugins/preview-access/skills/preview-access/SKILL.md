@@ -74,13 +74,18 @@ gets the comment layer injected before `</body>`.
 
 ```bash
 python3 scripts/review_server.py SITE_DIR --addr <addr> --port <port>       # store: SITE_DIR/.reviews/comments.jsonl
-python3 -u scripts/watch_comments.py SITE_DIR/.reviews/comments.jsonl   # as a Monitor: one line per new comment
+python3 -u scripts/watch_comments.py SITE_DIR/.reviews/comments.jsonl --ignore-author Claude   # as a Monitor: one line per new comment or reply, yours left out
+
+# answer a comment in its own thread (the server copies page, item and label from the parent)
+curl -s -X POST http://<addr>:<port>/_review/api/comments -H 'Content-Type: application/json' \
+  -d '{"parent": "<comment id>", "text": "...", "author": "Claude"}'
 ```
 
 | What the reviewer gets | Detail |
 |---|---|
 | A 💬 on every item | Headings, paragraphs, list items, `dt`/`dd`, quotes, code blocks, table rows, images, figures, captions. A heading that opens a block with an `id` speaks for the whole block |
-| A side panel | Tabs *here* (the item and everything under it) / *open* / *all*; selected text becomes the quote; Ctrl+Enter sends; **Esc closes** |
+| A side panel | Tabs *here* (the item and everything under it) / *open* / *all*; the floating button opens on *open*, a 💬 on *here*; selected text becomes the quote; Ctrl+Enter sends; **Esc closes** (in a reply, Esc cancels the reply first) |
+| Threads | *Reply* under each comment writes into that comment's thread; replies are listed under it and resolved with it |
 | History | Resolve and reopen are new lines, never edits: the store is append-only, and each comment shows its add → resolve → reopen trail |
 | Export | Markdown grouped by item, for a reviewer who cannot reach the server (the page then keeps comments in the browser and says so) |
 | Deep link | `page.html#rv=<item id>` opens the panel on that item |
@@ -94,8 +99,12 @@ Rules for this mode:
 
 - The comments are shared with everyone who can reach the address. Bind to the one address the
   user needs, as in *Reach* below; the store itself and every dot-path are never served.
-- Arm the watcher as a Monitor and re-arm it on expiry. Report each comment to the user; change the
-  work only on what the comment asks, and leave *resolve* to the reviewer unless asked.
+- Arm the watcher as a Monitor with `--ignore-author` set to the name you write under, and re-arm it
+  on expiry. Report each comment to the user; change the work only on what the comment asks, and
+  leave *resolve* to the reviewer unless asked.
+- Answer on the page as a **reply** (`parent` = the comment's id, from the watcher's line or the
+  GET API), never as a new comment on an item you pick: positional ids shift, and a guessed target
+  puts the answer under the wrong item.
 - Restarting the server keeps the comments: they live in the store, not in memory.
 - Slide decks keep pptx-build's own per-slide comments (`preview_web.sh --comments`).
 

@@ -9,13 +9,13 @@
   const T = JA ? {
     fab: 'コメント', title: 'コメント', export: 'Markdown で書き出す', close: '閉じる', here: 'この箇所', open: '未解決', all: 'すべて',
     hint: '項目の 💬 を押すか、ページ全体へのコメントを書く', ph: 'コメント（Ctrl+Enter で送信、Esc で閉じる）', name: '名前（任意）', send: '送信',
-    resolve: '解決', reopen: '未解決に戻す', anon: '名前なし', none: 'コメントはまだ無い。', page: 'ページ全体', item: 'この項目にコメント',
+    resolve: '解決', reopen: '未解決に戻す', reply: '返事', replyTo: '↳ 返事: ', cancel: '取り消す', anon: '名前なし', none: 'コメントはまだ無い。', page: 'ページ全体', item: 'この項目にコメント',
     offline: 'コメント用のサーバーにつながっていない。コメントはこのブラウザの中だけに保存される。「Markdown で書き出す」で渡してほしい。',
     h: { add: '記入', resolve: '解決', reopen: '未解決に戻す' }, mdTitle: 'へのコメント', res: '[解決] '
   } : {
     fab: 'Comments', title: 'Comments', export: 'Export Markdown', close: 'Close', here: 'Here', open: 'Open', all: 'All',
     hint: 'Press 💬 on an item, or write about the whole page', ph: 'Comment (Ctrl+Enter to send, Esc to close)', name: 'Name (optional)', send: 'Send',
-    resolve: 'Resolve', reopen: 'Reopen', anon: 'anonymous', none: 'No comments yet.', page: 'Whole page', item: 'Comment on this item',
+    resolve: 'Resolve', reopen: 'Reopen', reply: 'Reply', replyTo: '↳ Reply to: ', cancel: 'Cancel', anon: 'anonymous', none: 'No comments yet.', page: 'Whole page', item: 'Comment on this item',
     offline: 'Not connected to the comment server. Comments stay in this browser only; use Export to hand them over.',
     h: { add: 'added', resolve: 'resolved', reopen: 'reopened' }, mdTitle: ' — comments', res: '[resolved] '
   };
@@ -25,7 +25,7 @@
   const txt = el => { if (el.getAttribute('aria-label') || el.getAttribute('alt')) return (el.getAttribute('aria-label') || el.getAttribute('alt')).trim();
     const c = el.cloneNode(true); c.querySelectorAll('.rv-i').forEach(x => x.remove()); return (c.textContent || '').trim().replace(/\s+/g, ' '); };
   const lt = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19); };
-  let CM = [], online = true, cur = null, tab = 'here';
+  let CM = [], online = true, cur = null, tab = 'here', replyTo = null;
   const byId = {}, GLOBAL = { dataset: { cid: '_page', clabel: T.page } };
 
   // ---- give every item a stable id and a button
@@ -64,7 +64,7 @@
   wrap.innerHTML = `<button id="rv-fab" type="button">💬 ${T.fab} <span id="rv-n">0</span></button>
 <aside id="rv-panel" aria-label="${T.title}"><div class="rv-h"><b>${T.title}</b><button class="rv-btn rv-2" id="rv-exp" type="button">${T.export}</button><button class="rv-x" id="rv-close" type="button" aria-label="${T.close}">×</button></div>
 <div class="rv-b"><div id="rv-warn"></div><div class="rv-tabs"><button data-t="here" class="rv-sel" type="button">${T.here}</button><button data-t="open" type="button">${T.open}</button><button data-t="all" type="button">${T.all}</button></div>
-<div class="rv-form"><div class="rv-lab" id="rv-lab">${T.hint}</div><div class="rv-q" id="rv-q" hidden></div>
+<div class="rv-form"><div class="rv-lab"><span id="rv-lab">${T.hint}</span> <a id="rv-cancel" hidden>${T.cancel}</a></div><div class="rv-q" id="rv-q" hidden></div>
 <textarea id="rv-text" placeholder="${T.ph}"></textarea><div class="rv-row"><input id="rv-author" placeholder="${T.name}"><span class="rv-sp"></span><button class="rv-btn" id="rv-send" type="button">${T.send}</button></div></div>
 <div id="rv-list"></div></div></aside>`;
   document.body.append(...wrap.children);
@@ -86,9 +86,11 @@
     const hid = (cur || GLOBAL).dataset.cid;
     let L = tab === 'here' ? CM.filter(c => hid === '_page' ? c.target === '_page' : under(c, hid)) : tab === 'open' ? open : CM;
     L = [...L].reverse();
-    $('#rv-list').innerHTML = L.length ? L.map(c => `<div class="rv-c${c.resolved ? ' rv-res' : ''}" data-id="${esc(c.id)}"><div class="rv-m"><b>${esc(c.author || T.anon)}</b><span>${esc((c.ts || '').replace('T', ' '))}</span>${(tab !== 'here' || c.target !== hid) ? `<a data-go="${esc(c.target)}" data-gid="${esc(c.id)}">${esc(c.label || c.target)}</a>` : ''}<span class="rv-sp"></span><a data-res="${esc(c.id)}" data-v="${c.resolved ? 0 : 1}">${c.resolved ? T.reopen : T.resolve}</a></div>${c.quote ? `<div class="rv-q">${esc(c.quote)}</div>` : ''}<div class="rv-t">${esc(c.text)}</div>${(c.history || []).length > 1 ? `<div class="rv-hist">${c.history.map(h => esc((T.h[h.op] || h.op) + ' ' + (h.ts || '').replace('T', ' ') + (h.by ? ' ' + h.by : ''))).join(' → ')}</div>` : ''}</div>`).join('') : `<p class="rv-empty">${T.none}</p>`;
+    const meta = (c, top) => `<div class="rv-m"><b>${esc(c.author || T.anon)}</b><span>${esc((c.ts || '').replace('T', ' '))}</span>${top && (tab !== 'here' || c.target !== hid) ? `<a data-go="${esc(c.target)}" data-gid="${esc(c.id)}">${esc(c.label || c.target)}</a>` : ''}<span class="rv-sp"></span>${top ? `<a data-rep="${esc(c.id)}">${T.reply}</a><a data-res="${esc(c.id)}" data-v="${c.resolved ? 0 : 1}">${c.resolved ? T.reopen : T.resolve}</a>` : ''}</div>`;
+    $('#rv-list').innerHTML = L.length ? L.map(c => `<div class="rv-c${c.resolved ? ' rv-res' : ''}${replyTo && replyTo.id === c.id ? ' rv-replying' : ''}" data-id="${esc(c.id)}">${meta(c, true)}${c.quote ? `<div class="rv-q">${esc(c.quote)}</div>` : ''}<div class="rv-t">${esc(c.text)}</div>${(c.history || []).length > 1 ? `<div class="rv-hist">${c.history.map(h => esc((T.h[h.op] || h.op) + ' ' + (h.ts || '').replace('T', ' ') + (h.by ? ' ' + h.by : ''))).join(' → ')}</div>` : ''}${(c.replies || []).map(r => `<div class="rv-r" data-id="${esc(r.id)}">${meta(r, false)}<div class="rv-t">${esc(r.text)}</div></div>`).join('')}</div>`).join('') : `<p class="rv-empty">${T.none}</p>`;
     $('#rv-list').querySelectorAll('[data-go]').forEach(a => a.onclick = () => go(a.dataset.go, a.dataset.gid));
     $('#rv-list').querySelectorAll('[data-res]').forEach(a => a.onclick = () => resolve(a.dataset.res, a.dataset.v === '1'));
+    $('#rv-list').querySelectorAll('[data-rep]').forEach(a => a.onclick = () => startReply(a.dataset.rep));
   }
   function go(id, gid) {
     const el = byId[id];
@@ -98,18 +100,32 @@
     const c = gid && $('#rv-list').querySelector('.rv-c[data-id="' + CSS.escape(gid) + '"]');
     if (c) { c.classList.add('rv-hit'); c.scrollIntoView({ block: 'nearest' }); setTimeout(() => c.classList.remove('rv-hit'), 2500); }
   }
-  function select(el, q) {
+  function select(el, q, t) {
     document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on'));
-    cur = el; if (el && el.classList) el.classList.add('rv-on');
+    cur = el; replyTo = null; $('#rv-cancel').hidden = true; if (el && el.classList) el.classList.add('rv-on');
     $('#rv-lab').textContent = '→ ' + (el || GLOBAL).dataset.clabel; $('#rv-q').hidden = !q; $('#rv-q').textContent = q || '';
-    tab = 'here'; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.classList.toggle('rv-sel', b.dataset.t === tab));
+    tab = t || 'here'; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.classList.toggle('rv-sel', b.dataset.t === tab));
     $('#rv-panel').classList.add('rv-open'); render(); setTimeout(() => $('#rv-text').focus(), 50);
   }
-  function close() { $('#rv-panel').classList.remove('rv-open'); document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on')); cur = null; render(); }
+  // reply mode: the form writes into that comment's thread until it is sent or cancelled
+  function startReply(id) {
+    const c = CM.find(x => x.id === id); if (!c) return;
+    replyTo = c; $('#rv-lab').textContent = T.replyTo + (c.text.length > 50 ? c.text.slice(0, 50) + '…' : c.text);
+    $('#rv-cancel').hidden = false; $('#rv-q').hidden = true; render(); $('#rv-text').focus();
+  }
+  function cancelReply() { replyTo = null; $('#rv-cancel').hidden = true; $('#rv-lab').textContent = '→ ' + (cur || GLOBAL).dataset.clabel; render(); }
+  function close() { replyTo = null; $('#rv-cancel').hidden = true; $('#rv-panel').classList.remove('rv-open'); document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on')); cur = null; render(); }
   const saveLocal = () => localStorage.setItem('rv-local:' + PAGE, JSON.stringify(CM));
   async function send() {
     const text = $('#rv-text').value.trim(); if (!text) return; const t = cur || GLOBAL; const author = $('#rv-author').value.trim();
     localStorage.setItem('rv-author', author);
+    if (replyTo) {
+      const p = replyTo, rb = { parent: p.id, text, author }; let r = null;
+      if (online) { try { const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rb) }); if (!res.ok) throw 0; r = await res.json(); } catch (e) { online = false; } }
+      if (!r) { r = { id: Math.random().toString(36).slice(2, 12), ts: lt(), parent: p.id, page: p.page, target: p.target, label: p.label, text, author }; }
+      (p.replies = p.replies || []).push(r); if (!online) saveLocal();
+      $('#rv-text').value = ''; cancelReply(); return;
+    }
     const body = { page: PAGE, target: t.dataset.cid, label: t.dataset.clabel, quote: $('#rv-q').hidden ? '' : $('#rv-q').textContent, text, author };
     if (online) { try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw 0; CM.push(await r.json()); } catch (e) { online = false; } }
     if (!online) { const ts = lt(); CM.push({ ...body, id: Math.random().toString(36).slice(2, 12), ts, resolved: false, history: [{ op: 'add', ts, by: author }] }); saveLocal(); }
@@ -124,14 +140,16 @@
   function exportMd() {
     const g = {}; CM.forEach(c => (g[c.label || c.target] = g[c.label || c.target] || []).push(c));
     const md = '# ' + (document.title || PAGE) + T.mdTitle + '\n\n' + PAGE + '\n\n' + Object.entries(g).map(([k, v]) => '## ' + k + '\n\n' + v.map(c =>
-      `- ${c.resolved ? T.res : ''}${c.author || T.anon} (${(c.ts || '').replace('T', ' ')})${c.quote ? '\n  > ' + c.quote.replace(/\n/g, ' ') : ''}\n  ${c.text.replace(/\n/g, '\n  ')}`).join('\n')).join('\n\n') + '\n';
+      `- ${c.resolved ? T.res : ''}${c.author || T.anon} (${(c.ts || '').replace('T', ' ')})${c.quote ? '\n  > ' + c.quote.replace(/\n/g, ' ') : ''}\n  ${c.text.replace(/\n/g, '\n  ')}` + (c.replies || []).map(r => `\n  - ${r.author || T.anon} (${(r.ts || '').replace('T', ' ')})\n    ${r.text.replace(/\n/g, '\n    ')}`).join('')).join('\n')).join('\n\n') + '\n';
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
     a.download = ((document.title || 'page').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60)) + '-comments.md'; a.click();
   }
   $('#rv-author').value = localStorage.getItem('rv-author') || '';
-  $('#rv-fab').onclick = () => $('#rv-panel').classList.contains('rv-open') ? close() : select(cur, '');
+  // the floating button opens on the open comments: the page-level tab is usually empty and reads as 'no comments'
+  $('#rv-fab').onclick = () => $('#rv-panel').classList.contains('rv-open') ? close() : select(cur, '', cur ? 'here' : 'open');
+  $('#rv-cancel').onclick = cancelReply;
   $('#rv-close').onclick = close;
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#rv-panel').classList.contains('rv-open')) { e.preventDefault(); close(); if (document.activeElement) document.activeElement.blur(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#rv-panel').classList.contains('rv-open')) { e.preventDefault(); if (replyTo) { cancelReply(); return; } close(); if (document.activeElement) document.activeElement.blur(); } });
   $('#rv-send').onclick = send; $('#rv-text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); });
   $('#rv-exp').onclick = exportMd;
   document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(x => x.classList.toggle('rv-sel', x === b)); render(); });
@@ -140,7 +158,7 @@
   setInterval(() => {
     if (!online || document.hidden) return;
     fetch(API + '?page=' + encodeURIComponent(PAGE), { cache: 'no-store' }).then(r => r.json()).then(d => {
-      if (JSON.stringify(d.map(c => [c.id, c.resolved])) !== JSON.stringify(CM.map(c => [c.id, c.resolved]))) { CM = d; render(); }
+      if (JSON.stringify(d.map(c => [c.id, c.resolved, (c.replies || []).length])) !== JSON.stringify(CM.map(c => [c.id, c.resolved, (c.replies || []).length]))) { CM = d; render(); }
     }).catch(() => { });
   }, 15000);
 })();

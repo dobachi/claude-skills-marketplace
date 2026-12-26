@@ -87,6 +87,23 @@ class Server(unittest.TestCase):
         with open(self.store, encoding="utf-8") as f:
             self.assertEqual(len(f.readlines()), 4, "append-only: every operation is one line")
 
+    def test_reply_lands_on_parent_thread(self):
+        _, _, b = req(self.base, "/_review/api/comments", {"page": "/", "target": "summary/li1", "label": "L1", "text": "q", "author": "r"})
+        parent = json.loads(b)
+        # the client sends a wrong page and target on purpose: the server must use the parent's
+        st, _, b = req(self.base, "/_review/api/comments", {"parent": parent["id"], "page": "/other.html", "target": "wrong/p9", "label": "X", "text": "a", "author": "Claude"})
+        self.assertEqual(st, 200)
+        rep = json.loads(b)
+        self.assertEqual((rep["page"], rep["target"], rep["label"], rep["parent"]), ("/", "summary/li1", "L1", parent["id"]))
+        got = json.loads(req(self.base, "/_review/api/comments?page=/")[2])
+        self.assertEqual(len(got), 1, "a reply is not a top-level comment")
+        self.assertEqual([r["text"] for r in got[0]["replies"]], ["a"])
+        self.assertEqual(req(self.base, "/_review/api/comments/resolve", {"id": rep["id"]})[0], 404, "a reply is resolved with its thread, not alone")
+
+    def test_reply_to_unknown_parent_refused(self):
+        self.assertEqual(req(self.base, "/_review/api/comments", {"parent": "nope", "text": "a"})[0], 404)
+        self.assertFalse(os.path.exists(self.store) and os.path.getsize(self.store), "refused requests must not write")
+
     # defect
     def test_store_and_dotfiles_never_served(self):
         req(self.base, "/_review/api/comments", {"page": "/", "target": "t", "text": "secret"})
@@ -133,8 +150,26 @@ class Cli(unittest.TestCase):
             r = self.run_py(os.path.join(SCRIPTS, "watch_comments.py"), s, "--once")
             self.assertEqual(r.returncode, 0)
             lines = r.stdout.splitlines()
-            self.assertEqual(lines[0], "[comment] / | L | anonymous: hello world")
+            self.assertEqual(lines[0], "[comment] / | L | anonymous: hello world | id=a1")
             self.assertEqual(lines[1], "[resolved] id=a1 by=y")
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_watch_ignores_named_author_and_shows_replies(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            s = os.path.join(tmp, "c.jsonl")
+            with open(s, "w", encoding="utf-8") as f:
+                for e in ({"op": "add", "id": "a1", "c": {"id": "a1", "page": "/", "label": "L", "text": "q", "author": ""}},
+                          {"op": "add", "id": "b1", "c": {"id": "b1", "parent": "a1", "page": "/", "label": "L", "text": "mine", "author": "Claude"}},
+                          {"op": "add", "id": "b2", "c": {"id": "b2", "parent": "a1", "page": "/", "label": "L", "text": "theirs", "author": "r"}},
+                          {"op": "resolve", "id": "a1", "resolved": True, "by": "Claude"}):
+                    f.write(json.dumps(e) + "\n")
+            r = self.run_py(os.path.join(SCRIPTS, "watch_comments.py"), s, "--once", "--ignore-author", "Claude")
+            self.assertEqual(r.returncode, 0)
+            self.assertEqual(r.stdout.splitlines(), ["[comment] / | L | anonymous: q | id=a1", "[reply] / | L | r: theirs | to=a1"])
+            self.assertEqual(self.run_py(os.path.join(SCRIPTS, "watch_comments.py"), s, "--once", "--ignore-author").returncode, 2)
+            self.assertEqual(self.run_py(os.path.join(SCRIPTS, "watch_comments.py"), s, "--bogus").returncode, 2)
         finally:
             shutil.rmtree(tmp)
 
