@@ -69,10 +69,15 @@ viable:
                         # parsers are absent; checks OCR languages; scoped away from the general pdf skill
   - loop-goal           # 2026-12-26: no-loop section (claude.ai) — loops inside one reply up to a cap,
                         # refuses to loop without python3; trial run passed (python3 present)
+  - session-summary     # summary is reconstructed from the conversation; workspace_facts.sh prints
+                        # `git: none` outside a repo and the skill carries on
 
 # Package only with --experimental. These bundle scripts or assume tools that
 # may not exist on claude.ai. Upload to verify empirically before trusting.
 experimental:
+  - review-roundtrip    # review_sheet.py is stdlib and builds the sheet from pptx/docx/md/pdf, which
+                        # can work inside one claude.ai conversation; the hand-over block (host,
+                        # absolute paths) and carrying sheets/logs across rounds assume a local disk
 
 # Never package. Documented so the decision is not re-litigated.
 excluded:
@@ -125,3 +130,13 @@ excluded:
     reason: "orchestrates the EA skills sequentially; no value without them."
   - name: doc-coauthoring
     reason: "interactive local-file co-authoring workflow; revisit."
+  # Local-machine skills (2026-12-26): they act on this machine's servers, keys,
+  # sessions or Windows host, none of which exist in the sandbox.
+  - name: preview-access
+    reason: "finds or starts a preview server on this machine and proves it is reachable from another device (Tailscale, localhost); nothing to serve from the sandbox, and claude.ai shows its own artifacts."
+  - name: sealed-data
+    reason: "needs the user's gpg keys, git push and tmpfs; the sandbox has no keys, and bringing sensitive data or keys into a cloud sandbox defeats the skill's purpose."
+  - name: session-map
+    reason: "reads this machine's ~/.claude/sessions, ps and tmux to list running Claude Code sessions; there are none in the sandbox."
+  - name: windows-handoff
+    reason: "moves files between WSL and the Windows desktop (Downloads, Explorer, PowerShell); meaningless in the sandbox."
