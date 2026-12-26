@@ -5,6 +5,7 @@ Answers the three questions that decide the extraction path:
   1. Is there a text layer, and on which pages?
   2. Is the page image-only (a scan) or digitally generated?
   3. Does the text look multi-column (where reading order usually breaks)?
+     Ruled tables are reported apart ("table_bands"), not as columns.
 
 Requires poppler-utils (pdfinfo, pdftotext, pdffonts, pdfimages). Python stdlib only.
 Degrades gracefully: anything it cannot measure is reported as "unknown", never guessed.
@@ -33,8 +34,19 @@ SPARSE_CHARS = 100
 GUTTER_MIN_PT = 8
 # Horizontal bands a page is split into before looking for gutters.
 BANDS = 12
-# A band with fewer words than this carries too little text to judge its layout.
+# A band with fewer words than this carries too little text to judge its layout...
 BAND_MIN_WORDS = 12
+# ...unless it carries this many characters. Japanese/Chinese have no spaces, so
+# pdftotext returns a whole line of a column as one "word": a dense two-column
+# Japanese band is ~10 words but hundreds of characters.
+BAND_MIN_CHARS = 80
+# A real text column fills its lines: the median line inside a column carries at
+# least this many characters (a narrow 3-column English page still runs ~30).
+# Table cells carry a number or a short label, so a band whose "columns" fall
+# below this is a table, not a column layout.
+COL_MIN_LINE_CHARS = 12
+# Words whose tops differ by less than this (pt) sit on the same line.
+LINE_TOL_PT = 2.0
 # A band whose text spans less than this fraction of the page is a heading, not a layout.
 BAND_MIN_SPAN = 0.4
 
@@ -85,18 +97,21 @@ def image_count(path, page):
 
 
 def _columns_in_band(boxes, width):
-    """Column count for one horizontal band, from a vertical-gutter search.
+    """Layout of one horizontal band, from a vertical-gutter search.
 
-    Marks every 1%-of-width slot that a word overlaps, then counts runs of empty
-    slots wide enough to be a column separator rather than inter-word spacing.
+    boxes: (x0, x1, y, nchars) per word. Marks every PDF-point slot that a word
+    overlaps, then finds runs of empty slots wide enough to be a column gutter
+    rather than inter-word spacing. Returns a column count, "table" when the
+    gutters separate table cells rather than text columns, or None when the band
+    carries too little text to judge.
     """
-    if len(boxes) < BAND_MIN_WORDS:
+    if len(boxes) < BAND_MIN_WORDS and sum(b[3] for b in boxes) < BAND_MIN_CHARS:
         return None
 
     # One slot per PDF point, so the gutter threshold is a real typographic width.
     n = int(width) + 1
     slots = [False] * n
-    for x0, x1 in boxes:
+    for x0, x1, _y, _c in boxes:
         a = max(0, min(n - 1, int(x0)))
         b = max(0, min(n - 1, int(x1)))
         for i in range(a, b + 1):
@@ -110,19 +125,36 @@ def _columns_in_band(boxes, width):
     if (right - left) < BAND_MIN_SPAN * width:
         return None
 
-    gutters, run_len = 0, 0
+    cuts, run_len = [], 0  # x position of the middle of each gutter
     for i in range(left, right + 1):
         if slots[i]:
             if run_len >= GUTTER_MIN_PT:
-                gutters += 1
+                cuts.append(i - run_len / 2)
             run_len = 0
         else:
             run_len += 1
-    return gutters + 1
+    if not cuts:
+        return 1
+
+    # Text column or table cell? Group words into lines, split each line at the
+    # gutters, and look at how much text a line carries inside each segment.
+    edges = [left - 1] + cuts + [right + 1]
+    lines = {}
+    for x0, x1, y, nch in boxes:
+        key = round(y / LINE_TOL_PT)
+        seg = next(k for k in range(len(edges) - 1)
+                   if edges[k] <= (x0 + x1) / 2 < edges[k + 1])
+        lines.setdefault(key, {}).setdefault(seg, 0)
+        lines[key][seg] += nch
+    for seg in range(len(edges) - 1):
+        per_line = sorted(l[seg] for l in lines.values() if seg in l)
+        if not per_line or per_line[len(per_line) // 2] < COL_MIN_LINE_CHARS:
+            return "table"
+    return len(cuts) + 1
 
 
 def column_estimate(path, page):
-    """Estimate column count for a page.
+    """Estimate (column count, number of table-like bands) for a page.
 
     Measured per horizontal band, not over the whole page: full-width titles,
     figures and footnotes bridge the gutter and would otherwise mask a genuine
@@ -148,30 +180,40 @@ def column_estimate(path, page):
                 height = float(el.get("height"))
         elif tag == "word" and el.get("xMin") and el.get("yMin"):
             boxes.append((float(el.get("xMin")), float(el.get("xMax")),
-                          float(el.get("yMin"))))
+                          float(el.get("yMin")), len((el.text or "").strip())))
 
-    if not width or not height or len(boxes) < BAND_MIN_WORDS:
-        return None
+    if not width or not height or (len(boxes) < BAND_MIN_WORDS
+                                   and sum(b[3] for b in boxes) < BAND_MIN_CHARS):
+        return None, 0
 
     band_h = height / BANDS
-    per_band = []
+    per_band, table_bands = [], 0
     for b in range(BANDS):
         lo, hi = b * band_h, (b + 1) * band_h
-        in_band = [(x0, x1) for x0, x1, y in boxes if lo <= y < hi]
+        in_band = [w for w in boxes if lo <= w[2] < hi]
         c = _columns_in_band(in_band, width)
-        if c:
+        if c == "table":
+            table_bands += 1   # a ruled table is not a column layout; count it apart
+        elif c:
             per_band.append(c)
 
     if not per_band:
-        return None
+        return None, table_bands
     # Report the layout that governs the body text — the modal band. Taking the max
     # would let one figure with gaps between sub-images promote the whole page.
     counts = Counter(per_band)
     top = max(counts.values())
-    return max(c for c, n in counts.items() if n == top)
+    return max(c for c, n in counts.items() if n == top), table_bands
 
 
-def classify(chars, fonts, images, columns):
+def classify(chars, fonts, images, columns, tables=0):
+    kind, note = _classify(chars, fonts, images, columns)
+    if tables and kind in ("text", "multi-column"):
+        note += f"; table-like region ({tables} band{'s' if tables > 1 else ''}) — check table shape"
+    return kind, note
+
+
+def _classify(chars, fonts, images, columns):
     if chars < EMPTY_CHARS:
         if images:
             return "scan", "image-only page, no text layer"
@@ -219,10 +261,10 @@ def main():
         chars = len(text.strip())
         fonts = has_embedded_fonts(args.pdf, p)
         images = image_count(args.pdf, p)
-        columns = column_estimate(args.pdf, p) if chars >= SPARSE_CHARS else None
-        kind, note = classify(chars, fonts, images, columns)
+        columns, tables = column_estimate(args.pdf, p) if chars >= SPARSE_CHARS else (None, 0)
+        kind, note = classify(chars, fonts, images, columns, tables)
         rows.append({"page": p, "chars": chars, "fonts": fonts, "images": images,
-                     "columns": columns, "kind": kind, "note": note})
+                     "columns": columns, "table_bands": tables, "kind": kind, "note": note})
 
     kinds = Counter(r["kind"] for r in rows)
     scanned = kinds["scan"]
@@ -235,6 +277,9 @@ def main():
         path, why = "B", "no text layer — OCR is mandatory before anything else"
     elif multicol:
         path, why = "B", "multi-column text layer — reading order needs a layout-aware parser"
+    elif textual and any(r["table_bands"] for r in rows):
+        path, why = "A (+tables)", ("text layer present and single-column, with table regions — "
+                                    "extract text natively; if a table collapses, Path B or C for that region")
     elif textual:
         path, why = "A", "text layer present and single-column"
     else:
@@ -250,12 +295,13 @@ def main():
         return
 
     print(f"{args.pdf}  —  {total} pages, examined {first}-{last}\n")
-    print(f"{'page':>5} {'chars':>7} {'imgs':>5} {'cols':>5}  kind")
-    print("-" * 56)
+    print(f"{'page':>5} {'chars':>7} {'imgs':>5} {'cols':>5} {'tbl':>4}  kind")
+    print("-" * 60)
     for r in rows:
         cols = r["columns"] if r["columns"] else "-"
         imgs = r["images"] if r["images"] is not None else "?"
-        print(f"{r['page']:>5} {r['chars']:>7} {imgs:>5} {cols:>5}  {r['kind']}")
+        tbl = r["table_bands"] or "-"
+        print(f"{r['page']:>5} {r['chars']:>7} {imgs:>5} {cols:>5} {tbl:>4}  {r['kind']}")
 
     print("\nsummary: " + ", ".join(f"{k}={v}" for k, v in sorted(kinds.items())))
     print(f"recommended path: {path} — {why}")

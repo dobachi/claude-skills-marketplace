@@ -1,6 +1,6 @@
 ---
 name: pdf-extract
-description: Extracts information from PDFs by triaging the file first (does a text layer exist? is the layout simple?) and routing to the cheapest path that survives it — native text extraction, OCR plus a layout-aware parser, or a vision model reading page images — then binds every extracted field to a page number and a verbatim span. Use when the user wants text, tables, or structured fields pulled out of a PDF — "PDFから抽出して", "PDFを読み取って", "この請求書/論文/報告書からデータを取って", "PDFを構造化データにして", "スキャンPDFをOCRして", "extract from this PDF", "parse this PDF", "OCR this scan", "get the tables out of this PDF". Also use when a PDF extraction already went wrong (garbled reading order, merged columns, broken tables, invented numbers). Not for summarizing text you have already extracted (`document-summary`), not for pulling out figures and images (`document-figures`), not for web research (`grounded-research`), not for auditing a finished document's claims (`fact-checker`), not for translating extracted text (`faithful-translation`).
+description: "Extracts numbers, tables and fields from PDFs accurately enough to audit — triages each page first (text layer? scanned? multi-column?), routes to the cheapest path that survives it (native text, OCR plus a layout-aware parser, or a vision model reading page images), and binds every extracted value to a page number and a verbatim span, then gates on span-contains-value and totals reconciling. Use when the values must be right and checkable — \"この請求書/決算書/論文の表から数値を正確に抜いて\", \"PDFを構造化データにして、ページと原文も付けて\", \"段組みのPDFから抽出\", \"スキャンPDFをOCRして表を取り出して\", \"extract these figures from the PDF with page references\". Also when an extraction went wrong (merged columns, broken tables, invented numbers). Not for PDF manipulation — merge, split, rotate, encrypt, create, fill forms — nor quick read-throughs: leave those to the general PDF skill. Not for summarizing extracted text (`document-summary`), pulling out figures as images (`document-figures`), or auditing a document's claims (`fact-checker`)."
 ---
 
 > **Language:** Respond in the user's language. If unclear, default to the language of the user's message. Extracted spans stay in the source language, always verbatim.
@@ -9,7 +9,7 @@ description: Extracts information from PDFs by triaging the file first (does a t
 
 Gets information out of PDFs without inventing any. A PDF does not store text — it stores instructions for painting glyphs at coordinates, so **every extraction is a reconstruction**, and every reconstruction can be wrong in ways that read perfectly. This skill picks the reconstruction method by triaging the file, then makes the result checkable: field → page → verbatim span.
 
-**Out of scope**: summarizing already-extracted text (`document-summary`); extracting figures/images/charts as assets (`document-figures`); researching a topic across the web (`grounded-research`); auditing a finished document's factual claims (`fact-checker`, `verify-content`); translating what you extracted (`faithful-translation`); authoring PDFs (`marp-slides`, `pptx-build`).
+**Out of scope**: PDF manipulation (merge, split, rotate, encrypt), creating PDFs, filling forms, and quick "just read it" requests — the general PDF skill (on claude.ai, Anthropic's `pdf` skill) covers those; this skill is for extraction that has to be right and checkable. Also out of scope: summarizing already-extracted text (`document-summary`); extracting figures/images/charts as assets (`document-figures`); researching a topic across the web (`grounded-research`); auditing a finished document's factual claims (`fact-checker`, `verify-content`); translating what you extracted (`faithful-translation`); authoring PDFs (`marp-slides`, `pptx-build`).
 
 ## Core Principles
 
@@ -34,6 +34,7 @@ python3 scripts/triage_pdf.py <file.pdf>          # per-page text-layer + layout
 | Some pages empty, some not | Mixed document (scanned inserts, image pages) | Path B for the empty pages, A for the rest |
 | Text present but columns interleave in output | Untagged multi-column layout | Path B (layout-aware parser) |
 | Text present but tables collapse to word soup | Table structure is not recoverable from the text layer | Path B, or Path C for the table regions only |
+| `table_bands` > 0 (ruled or aligned table) | A table region — reported apart from columns, so a table does not make the page "multi-column" | Path A for the text; check the table's shape, and Path B/C for that region if it collapses |
 
 An empty text layer is not an error — it is the diagnosis. `pymupdf4llm` returns empty strings for pages with no selectable text, and `pypdf` states outright that it "is not OCR software and will not be able to detect OCR failures, nor will it ever be able to extract text from images."
 
@@ -49,12 +50,37 @@ An empty text layer is not an error — it is the diagnosis. `pymupdf4llm` retur
 
 Hybrid is normal and usually correct: Path B to get structured text and page images, Path C over the extracted regions to interpret them.
 
+## When the Path B tools are not installed (e.g. claude.ai)
+
+Paths and gates stay the same; only the tools change. Check what exists before routing — do not assume.
+
+```bash
+python3 -c "import docling" ; python3 -c "import magic_pdf" ; python3 -c "import marker" ; python3 -c "import unstructured"
+which ocrmypdf tesseract pdftotext ; python3 -c "import pdfplumber, pypdf, pytesseract, pdf2image"
+tesseract --list-langs        # which OCR languages are actually installed
+```
+
+| Path B step | Preferred | Fallback when it is missing |
+|---|---|---|
+| Triage | `scripts/triage_pdf.py` (needs poppler) | If `pdftotext` is missing too: `pypdf` per-page `extract_text()` length as the text-layer signal; judge columns by rendering one page and looking |
+| OCR preprocessing | `ocrmypdf --oversample 300 --deskew --rotate-pages` | `pdf2image.convert_from_path(dpi=300)`; rotate a sideways page before OCR; deskew is lost — note it on the affected pages |
+| OCR | OCRmyPDF + Tesseract | `pytesseract.image_to_string(img, lang=...)`, or `image_to_data` when you need word boxes for spans |
+| Layout / reading order | Docling, MinerU, Marker, Unstructured | `pdfplumber` words with coordinates: find the empty vertical band (gutter) from the word x-coordinates, crop each column at it (`page.crop(bbox)`), extract column by column — see "Splitting columns yourself" under Path A |
+| Tables | Parser's HTML tables | `pdfplumber` `extract_tables()` → write HTML yourself (rowspan/colspan by hand); for a table pdfplumber cannot recover, Path C on that region only |
+
+Rules for the fallback:
+- **OCR language.** Run `tesseract --list-langs` first. If the document's language is not listed (e.g. no `jpn` / `jpn_vert` for Japanese), say so and do not OCR with the wrong language — the output reads like text and is wrong. Offer Path C for those pages, or ask for a text-layer PDF.
+- **Say which tools ran.** State in the deliverable that the layout-aware parsers were not available and which fallback produced each page. A clean-looking fallback result on a multi-column or table page is unverified until spot-checked against the render.
+- Everything from "Structured extraction contract" and "Verification gate" applies unchanged.
+
 ## Path A — Native text extraction
 
 1. `pdftotext -layout` when column geometry matters; plain `pdftotext` outputs in reading order and undoes columns and hyphenation. Pick deliberately — they fail differently.
 2. `pymupdf4llm` when you want Markdown for an LLM to consume.
 3. `pdfplumber` when you need character/word bounding boxes — it infers words from character coordinates using an `x_tolerance` gap threshold, so tune it before blaming the PDF.
 4. Spot-check one dense page and one table page against the rendered PDF. Do not skip this.
+
+**Splitting columns yourself (pdfplumber crop, or any per-column extraction): find the gutter, do not guess it.** The column boundary is the vertical band with no characters in it across the body lines — compute it from word/character x-coordinates (the band `triage_pdf.py` measures), not from half the page width or the first line's break. A cut that falls inside a column splits words and numbers across columns, and the pieces read as plausible text: `12億3,450万円` came back as `12億3,450` in one column and `0万円` in the other. After cropping, check that no line of either column ends or starts mid-number, and that the column widths match the rendered page.
 
 ## Path B — OCR and layout-aware parsing
 

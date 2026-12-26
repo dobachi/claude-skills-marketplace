@@ -1,7 +1,7 @@
 {
   "name": "pdf-extract",
-  "description": "Extract information from PDFs reliably. Triages whether a text layer exists, routes to the right path (native text extraction / OCR + layout-aware parser / vision-model direct), serializes tables in a lossless form, and binds every extracted field to a page and a verbatim span. Covers scanned PDFs, multi-column layouts, tables, and schema-constrained extraction with citations.",
-  "version": "1.0.0",
+  "description": "Extract numbers, tables and fields from PDFs accurately enough to audit. Triages each page (text layer / scanned / multi-column), routes to native text extraction, OCR + layout-aware parser, or vision-model direct \u2014 falling back to pdfplumber / pypdf / pytesseract when the parsers are not installed \u2014 serializes tables losslessly, and binds every extracted value to a page and a verbatim span behind a verification gate. PDF manipulation, creation and forms are left to the general PDF skill.",
+  "version": "1.1.0",
   "author": {
     "name": "dobachi"
   }
