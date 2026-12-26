@@ -68,7 +68,26 @@ When in Structured Checklist Mode, also extract:
 - **All numeric data with source mapping** — every number, date, percentage, and amount paired with its cited source (for D-NUMERIC)
 - **Section membership** — which section each claim belongs to (for D-CONSISTENCY cross-referencing)
 
-## Phase 3: Verify Claims (Parallel Execution)
+## Phase 3: Verify Claims
+
+### Pick the execution mode first
+
+Check what this environment offers before verifying anything. The rest of the workflow (extraction, tiers, verdicts, dimensions, report) is the same in both modes — only how sources are fetched and how claims are scheduled changes.
+
+| Mode | Use when | Fetch sources with | Schedule claims |
+|---|---|---|---|
+| **Full** | Node.js + Puppeteer run here (`node -e "require('puppeteer')"` succeeds) **and** the Task/Agent tool is available — e.g. Claude Code | `scripts/fetch_page.js` / `batch_fetch.js` | In parallel, one background agent per claim or batch |
+| **Sequential** | Either is missing — e.g. claude.ai / Claude Desktop, where there is no Task tool and the sandbox may not run Puppeteer | The built-in web search and web fetch tools; for a URL that fetch cannot read, search for the page title and use another copy (publisher, DOI, archive.org) | One claim at a time, **highest priority first** |
+
+In Sequential mode:
+- Tell the user up front how many claims there are and how many you will verify in this reply; offer to continue with the rest in the next turn rather than skimming all of them.
+- D-LINK uses the web fetch result instead of `results.json`: record "fetched / not fetched (reason)" per URL. Do not report an HTTP status code you did not observe.
+- A page that fetch cannot render (JavaScript-only, bot-blocked) is "Unverifiable (could not retrieve)", not "Inaccurate".
+- Never fill a gap from memory of what the source probably says. Unretrieved means unverified.
+
+The rest of this phase describes Full mode; the per-claim strategies below apply to both, with web fetch standing in for `fetch_page.js` in Sequential mode.
+
+### Full mode: parallel execution
 
 Run verification for all claims concurrently using the Task tool with background agents. This allows the user to step away while verification proceeds.
 
@@ -185,7 +204,7 @@ Produce a Markdown report following the template in [references/workflow.md](ref
 
 1. **Summary** with verdict distribution table
 2. **Detailed findings** for each claim (claim text, source, verdict, evidence, explanation)
-3. **Methodology** section
+3. **Methodology** section — state which mode ran (Full or Sequential) and how sources were actually fetched (Puppeteer scripts, or the web fetch tool), and how many claims were verified out of how many extracted
 4. **Sources consulted** (all URLs actually accessed)
 
 Save the report to the working directory as `fact-check-report.md`.
@@ -214,10 +233,11 @@ See [references/workflow.md](references/workflow.md) for the detailed output for
 
 Both scripts use headless Chromium with a realistic user-agent to handle sites that block simple HTTP requests.
 
-**Prerequisites**: Node.js and Puppeteer must be installed. Install with:
+**Prerequisites (Full mode only)**: Node.js and Puppeteer. Install with:
 ```bash
 npm install puppeteer
 ```
+The scripts are optional. Without them the skill runs in Sequential mode (Phase 3) using the environment's web search and web fetch tools; nothing else in the workflow depends on them.
 
 ## Important Notes
 
