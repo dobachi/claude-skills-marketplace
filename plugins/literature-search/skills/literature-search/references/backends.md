@@ -2,6 +2,16 @@
 
 Per-API details for Semantic Scholar, OpenAlex, and CrossRef. Includes endpoints, rate limits, authentication, field mapping, dedup strategy, coverage gaps, and the Publish-or-Perish fallback for Scholar-only data.
 
+## Contents
+
+- Semantic Scholar (Allen Institute for AI)
+- OpenAlex (OurResearch)
+- CrossRef
+- Field Mapping (cross-API)
+- Dedup Strategy
+- Coverage and Quality Notes
+- Publish or Perish — the Scholar fallback
+
 ## Semantic Scholar (Allen Institute for AI)
 
 **Coverage**: ~225M papers, ~100M authors, ~2.8B citations. Strong on CS, AI, biomedicine; weaker on humanities, social sciences, non-English.
@@ -30,7 +40,7 @@ Per-API details for Semantic Scholar, OpenAlex, and CrossRef. Includes endpoints
 - `title`, `abstract`, `year`, `authors[]{name, authorId}`, `venue`, `publicationVenue`
 - `externalIds{DOI, ArXiv, PMID, ...}` — critical for dedup
 - `citationCount`, `influentialCitationCount` (the "highly influential" classifier)
-- `tldr{text}` — auto-generated summary (when available)
+- `tldr{text}` — auto-generated summary (when available). **Single-paper endpoint only**: `/paper/search/bulk` rejects it with HTTP 400 (checked 2026-12-26), so `search.js` results carry `tldr: null`
 - `openAccessPdf{url}` — when available
 - `embedding` — SPECTER2 vector (768-d)
 

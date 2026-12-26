@@ -2,6 +2,18 @@
 
 Wohlin's 2014 methodology for systematic literature review via snowballing, as implemented in `scripts/citations.js --snowball`. Includes seed selection, iteration, screening, saturation, and the hybrid PRISMA + snowball approach.
 
+## Contents
+
+- Why Snowball
+- Wohlin's Methodology (2014)
+- Screening Protocol
+- Saturation Detection
+- Hybrid PRISMA + Snowball
+- Output Graph Schema
+- When NOT to Snowball
+- Auto-Screening vs Manual
+- References
+
 ## Why Snowball
 
 Database keyword search (PRISMA-style) misses papers that:

@@ -10,6 +10,7 @@
  *         Errors per-DOI written to stderr; entry omitted from stdout.
  *
  * Environment:
+ *   HTTPS_PROXY / HTTP_PROXY   Used when set (see proxy.js); NO_PROXY is honoured
  *   LITSEARCH_EMAIL   Email for CrossRef polite pool
  *
  * Examples:
@@ -21,6 +22,8 @@
  *   1  Bad usage
  *   2  All DOIs failed
  */
+
+require("./proxy").setupProxy(); // fetch() through HTTPS_PROXY / HTTP_PROXY when set
 
 const EMAIL = process.env.LITSEARCH_EMAIL || "anonymous@example.com";
 const UA = `literature-search-skill/1.0 (mailto:${EMAIL})`;

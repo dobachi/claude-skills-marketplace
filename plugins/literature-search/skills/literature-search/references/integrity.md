@@ -2,6 +2,16 @@
 
 Detection of retracted papers, predatory journals, citation manipulation, and preprint↔published duplication. These checks are baked into the skill's default workflow because Google Scholar — and most other databases — do not surface these issues reliably.
 
+## Contents
+
+- Why Integrity Checks Matter
+- Retraction Checking
+- Predatory Journal Detection
+- Citation Manipulation
+- Preprint ↔ Published Deduplication
+- Skill-Level Defaults
+- When to Skip Integrity Checks
+
 ## Why Integrity Checks Matter
 
 Several recurring failure modes contaminate AI-assisted literature search:

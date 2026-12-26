@@ -16,6 +16,7 @@
  *         Each record: {doi, title, authors, year, venue, citations, oa_url, sources, ...}.
  *
  * Environment:
+ *   HTTPS_PROXY / HTTP_PROXY   Used when set (see proxy.js); NO_PROXY is honoured
  *   LITSEARCH_EMAIL   Email for OpenAlex / CrossRef polite pool
  *   S2_API_KEY        Optional Semantic Scholar API key for higher RPS
  *
@@ -28,6 +29,8 @@
  *   1  Bad usage
  *   2  All backends failed
  */
+
+require("./proxy").setupProxy(); // fetch() through HTTPS_PROXY / HTTP_PROXY when set
 
 const EMAIL = process.env.LITSEARCH_EMAIL || "anonymous@example.com";
 const S2_KEY = process.env.S2_API_KEY || null;
@@ -101,7 +104,7 @@ async function fetchWithBackoff(url, options = {}, maxRetries = 3) {
 }
 
 async function searchSemanticScholar(query, args) {
-  const fields = "title,abstract,year,authors,venue,externalIds,citationCount,influentialCitationCount,openAccessPdf,tldr";
+  const fields = "title,abstract,year,authors,venue,externalIds,citationCount,influentialCitationCount,openAccessPdf"; // bulk search rejects tldr (HTTP 400); citations.js still gets it per paper
   const params = new URLSearchParams({ query, fields, limit: String(Math.min(args.limit, 100)) });
   if (args.yearFrom || args.yearTo) {
     const from = args.yearFrom || "*";

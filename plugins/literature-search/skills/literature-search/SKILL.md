@@ -65,7 +65,7 @@ Methodology detail: `references/snowballing.md`.
 
 ## Script Invocation
 
-All scripts: Node.js 18+ (built-in `fetch`); **no npm dependencies**.
+All scripts: Node.js 18+ (built-in `fetch`); **no npm dependencies**. Proxy support needs Node ≥ 22.21 (see "Network" below).
 
 ```bash
 # Topic search
@@ -97,6 +97,34 @@ Set `LITSEARCH_EMAIL=you@example.com` to identify yourself in OpenAlex's polite 
 ### Optional Semantic Scholar API key
 
 Set `S2_API_KEY=…` for higher RPS on Semantic Scholar. Free key request: <https://www.semanticscholar.org/product/api>. Without a key, scripts fall back to the shared unauthenticated pool (slower, may rate-limit during peak).
+
+### Network: hosts, proxy, and when the scripts cannot get out
+
+The scripts call these hosts over HTTPS:
+
+| Host | Used by |
+|---|---|
+| `api.semanticscholar.org` | `search.js`, `citations.js`, `author.js` |
+| `api.openalex.org` | `search.js`, `author.js` |
+| `api.crossref.org` | `retract_check.js` |
+| `doi.org` (redirects to `data.crosscite.org`) | `bibtex.js` |
+
+`HTTPS_PROXY` / `HTTP_PROXY` (and `NO_PROXY`) are honoured: `scripts/proxy.js` routes Node's
+`fetch` through them (Node ≥ 22.21, or with the `undici` package installed; it warns otherwise).
+
+**If a host is unreachable** (`fetch failed`, `ENOTFOUND`, HTTP 403 from a proxy, or a sandbox
+such as claude.ai whose allow-list omits it):
+
+1. Say so first, naming the hosts that failed — do not present an empty or partial result as
+   "nothing found".
+2. Switch to your own web search / fetch tools against the **same sources**: the API URLs
+   (`https://api.openalex.org/works?search=…`, `https://api.crossref.org/works/<doi>`,
+   `https://api.semanticscholar.org/graph/v1/paper/DOI:<doi>?fields=…`) if your fetch tool
+   reaches them, otherwise the sites' own pages (openalex.org, semanticscholar.org, the DOI
+   landing page).
+3. Keep the rules the scripts enforce — DOI-based dedup, every row traceable to a source you
+   actually fetched, retraction status checked or marked "not checked" — and state in the
+   deliverable that results came from manual lookup, not the scripts.
 
 ## Quality Rubric (5 axes)
 

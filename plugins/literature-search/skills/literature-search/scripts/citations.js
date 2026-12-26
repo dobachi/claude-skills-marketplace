@@ -16,6 +16,7 @@
  * Output: JSON graph (nodes + edges) to stdout. See references/snowballing.md for schema.
  *
  * Environment:
+ *   HTTPS_PROXY / HTTP_PROXY   Used when set (see proxy.js); NO_PROXY is honoured
  *   LITSEARCH_EMAIL   Email for polite pool
  *   S2_API_KEY        Optional Semantic Scholar API key for higher RPS
  *
@@ -29,6 +30,8 @@
  *   2  Seed paper not found
  *   3  All API calls failed
  */
+
+require("./proxy").setupProxy(); // fetch() through HTTPS_PROXY / HTTP_PROXY when set
 
 const EMAIL = process.env.LITSEARCH_EMAIL || "anonymous@example.com";
 const S2_KEY = process.env.S2_API_KEY || null;
