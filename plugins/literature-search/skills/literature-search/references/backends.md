@@ -22,7 +22,7 @@ Per-API details for Semantic Scholar, OpenAlex, and CrossRef. Includes endpoints
 
 | Endpoint | Purpose |
 |---|---|
-| `/paper/search/bulk` | Topic search; supports up to 1000 results/page; `query`, `fields`, `year`, `venue`, `minCitationCount` filters |
+| `/paper/search/bulk` | Topic search; up to 1000 results/page; `query`, `fields`, `year`, `venue`, `minCitationCount` filters. **Not relevance-ordered, and returns far more rows than `limit`** — `search.js` scores the rows against the query and keeps the top `limit` |
 | `/paper/{paperId}` | Single paper metadata; `paperId` can be S2 ID, DOI, arXiv ID, MAG ID, ACL ID, PMID, PMCID, CorpusId |
 | `/paper/{paperId}/citations` | Forward citation chase; paginated |
 | `/paper/{paperId}/references` | Backward citation chase; paginated |
@@ -147,7 +147,16 @@ Returns canonical BibTeX from the publisher's metadata. **Far more reliable** th
 **Fallback when DOI missing**:
 1. arXiv ID → derived DOI (`10.48550/arXiv.<id>`)
 2. PMID → CrossRef lookup → DOI
-3. Composite key: lowercased + alphanumeric-only first 80 chars of title + first author surname + year
+3. Title match: NFKC-normalized, lowercased, letters and digits only (so `：` and `:`, full-width and
+   half-width compare equal), years within one (preprint vs published), and the first author's surname
+   equal — or, when an author is missing, a title of 30+ characters. A record with a DOI still merges
+   with a DOI-less record of the same title; two records with **different** DOIs never merge
+   (`sameWork()` in `search.js`)
+
+**Ranking in `search.js`**: each source is first put in its own relevance order (OpenAlex as returned;
+S2 bulk by the share of query terms in title and abstract) and cut to `limit`; the two lists are then
+merged by Reciprocal Rank Fusion (k = 60), so a work both sources rank high comes first. Citation
+count only breaks ties — sorting the merged list by citations put highly cited off-topic papers on top.
 
 **Preprint↔published reconciliation**:
 - arXiv preprint and the published version often share a DOI suffix or the published DOI cites the arXiv ID; check `externalIds.ArXiv` on the published S2 record

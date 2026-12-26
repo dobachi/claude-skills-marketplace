@@ -30,7 +30,6 @@
  *   2  All backends failed
  */
 
-require("./proxy").setupProxy(); // fetch() through HTTPS_PROXY / HTTP_PROXY when set
 
 const EMAIL = process.env.LITSEARCH_EMAIL || "anonymous@example.com";
 const S2_KEY = process.env.S2_API_KEY || null;
@@ -120,7 +119,9 @@ async function searchSemanticScholar(query, args) {
   try {
     const resp = await fetchWithBackoff(url, { headers });
     const json = await resp.json();
-    return (json.data || []).map((p) => normalizeS2(p));
+    // /paper/search/bulk is not relevance-ranked and returns up to 1000 rows whatever
+    // `limit` says: order by lexical relevance to the query here, then cut to the limit.
+    return byRelevance((json.data || []).map((p) => normalizeS2(p)), query).slice(0, args.limit);
   } catch (e) {
     console.error(`[s2] error: ${e.message}`);
     return [];
@@ -162,7 +163,8 @@ async function searchOpenAlex(query, args) {
   try {
     const resp = await fetchWithBackoff(url, { headers: { "User-Agent": UA } });
     const json = await resp.json();
-    return (json.results || []).map((w) => normalizeOpenAlex(w));
+    // OpenAlex `search=` returns rows in its own relevance order; keep that order
+    return (json.results || []).map((w) => normalizeOpenAlex(w)).slice(0, args.limit);
   } catch (e) {
     console.error(`[openalex] error: ${e.message}`);
     return [];
@@ -199,50 +201,119 @@ function normalizeOpenAlex(w) {
   };
 }
 
-function dedup(records) {
-  const byKey = new Map();
-  for (const r of records) {
-    let key = r.doi;
-    if (!key && r.arxiv) key = `arxiv:${r.arxiv}`;
-    if (!key) {
-      const norm = (r.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 80);
-      const author = (r.authors[0] || "").toLowerCase().split(/\s+/).pop() || "";
-      key = `t:${norm}|${author}|${r.year || ""}`;
-    }
-    if (byKey.has(key)) {
-      const existing = byKey.get(key);
-      existing.sources = Array.from(new Set([...existing.sources, ...r.sources]));
-      // Prefer non-null fields from the merged record
-      for (const f of ["doi", "arxiv", "title", "authors", "year", "venue", "abstract", "oa_url", "tldr", "influential_citations"]) {
-        if (existing[f] == null && r[f] != null) existing[f] = r[f];
-      }
-      // Keep the maximum citation count
-      if ((r.citations ?? 0) > (existing.citations ?? 0)) existing.citations = r.citations;
-    } else {
-      byKey.set(key, { ...r });
-    }
+// ---- relevance, dedup and ranking (pure functions; tests/test_search.js) ----------------
+
+const STOP = new Set(["a", "an", "the", "of", "for", "and", "or", "in", "on", "to", "with", "by", "via",
+  "is", "are", "from", "at", "as", "using", "based", "towards", "toward"]);
+
+function terms(text) {
+  return (String(text || "").normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
+    .filter((t) => t.length >= 2 && !STOP.has(t));
+}
+
+// Share of the query's terms found in the title (weight 2) and the abstract (weight 1), 0..1.
+function lexicalScore(record, query) {
+  const q = Array.from(new Set(terms(query)));
+  if (q.length === 0) return 0;
+  const title = new Set(terms(record.title));
+  const abs = new Set(terms(record.abstract));
+  let s = 0;
+  for (const t of q) s += (title.has(t) ? 2 : 0) + (abs.has(t) ? 1 : 0);
+  return s / (3 * q.length);
+}
+
+// Stable sort by lexical relevance; citations only break ties.
+function byRelevance(records, query) {
+  return records
+    .map((r, i) => ({ r, i, s: lexicalScore(r, query) }))
+    .sort((a, b) => b.s - a.s || (b.r.citations ?? 0) - (a.r.citations ?? 0) || a.i - b.i)
+    .map((x) => x.r);
+}
+
+function normTitle(t) {
+  return String(t || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+}
+
+function lastName(name) {
+  const n = String(name || "").trim();
+  if (!n) return "";
+  const part = n.includes(",") ? n.split(",")[0] : n.split(/\s+/).pop();
+  return part.toLowerCase();
+}
+
+// Same work? An identifier match decides; otherwise the normalized title must match, the
+// years be within one (preprint vs published), and either the first author's surname agree
+// or the title be long enough not to collide by accident. Two different DOIs never merge.
+function sameWork(a, b) {
+  if (a.doi && b.doi) return a.doi === b.doi;
+  if (a.arxiv && b.arxiv && a.arxiv.replace(/v\d+$/, "") === b.arxiv.replace(/v\d+$/, "")) return true;
+  const ta = normTitle(a.title), tb = normTitle(b.title);
+  if (!ta || ta !== tb) return false;
+  if (a.year && b.year && Math.abs(a.year - b.year) > 1) return false;
+  const la = lastName(a.authors?.[0]), lb = lastName(b.authors?.[0]);
+  if (la && lb) return la === lb;
+  return ta.length >= 30;
+}
+
+function merge(into, r) {
+  into.sources = Array.from(new Set([...into.sources, ...r.sources]));
+  for (const f of ["doi", "arxiv", "title", "authors", "year", "venue", "abstract", "oa_url", "tldr", "influential_citations"]) {
+    if (into[f] == null && r[f] != null) into[f] = r[f];
   }
-  return Array.from(byKey.values());
+  if ((r.citations ?? 0) > (into.citations ?? 0)) into.citations = r.citations;
+  // keep the best position the work reached in each source, for rank fusion
+  into._rank = { ...(r._rank || {}), ...(into._rank || {}) };
+  for (const [k, v] of Object.entries(r._rank || {})) into._rank[k] = Math.min(into._rank[k] ?? v, v);
+}
+
+function dedup(records) {
+  const out = [];
+  for (const r of records) {
+    const hit = out.find((o) => sameWork(o, r));
+    if (hit) merge(hit, r);
+    else out.push({ ...r, _rank: { ...(r._rank || {}) } });
+  }
+  return out;
+}
+
+// Reciprocal Rank Fusion over each source's own relevance order (k = 60, the usual constant).
+// A work both sources rank high beats one only a single source ranks; citations break ties.
+const RRF_K = 60;
+function rrfScore(r) {
+  return Object.values(r._rank || {}).reduce((s, pos) => s + 1 / (RRF_K + pos), 0);
 }
 
 function rank(records) {
-  // Simple rank: citations × log relevance proxy. Without query relevance scores, just sort by citations.
-  return records.sort((a, b) => (b.citations ?? 0) - (a.citations ?? 0));
+  return records
+    .map((r, i) => ({ r, i, s: rrfScore(r) }))
+    .sort((a, b) => b.s - a.s || (b.r.citations ?? 0) - (a.r.citations ?? 0) || a.i - b.i)
+    .map((x) => x.r);
+}
+
+// Tag each row with its 1-based position in its source's list.
+function withSourceRank(list, source) {
+  return list.map((r, i) => ({ ...r, _rank: { [source]: i + 1 } }));
+}
+
+function finalize(records) {
+  return records.map(({ _rank, ...r }) => r);
 }
 
 async function main() {
   const args = parseArgs(process.argv);
   console.error(`[info] query="${args.query}" backends=${args.backend} limit=${args.limit}`);
   const tasks = [];
-  if (args.backend === "s2" || args.backend === "both") tasks.push(searchSemanticScholar(args.query, args));
-  if (args.backend === "openalex" || args.backend === "both") tasks.push(searchOpenAlex(args.query, args));
+  if (args.backend === "s2" || args.backend === "both")
+    tasks.push(searchSemanticScholar(args.query, args).then((l) => withSourceRank(l, "S2")));
+  if (args.backend === "openalex" || args.backend === "both")
+    tasks.push(searchOpenAlex(args.query, args).then((l) => withSourceRank(l, "OpenAlex")));
   const results = (await Promise.all(tasks)).flat();
   if (results.length === 0) {
     console.error("[error] all backends returned 0 results");
     process.exit(2);
   }
   const deduped = dedup(results);
-  const ranked = rank(deduped).slice(0, args.limit);
+  const ranked = finalize(rank(deduped).slice(0, args.limit));
   console.error(`[info] s2+openalex returned ${results.length} raw, ${deduped.length} after dedup, returning top ${ranked.length}`);
   process.stdout.write(JSON.stringify({
     query: args.query,
@@ -253,7 +324,12 @@ async function main() {
   }, null, 2) + "\n");
 }
 
-main().catch((e) => {
-  console.error(`[fatal] ${e.message}`);
-  process.exit(2);
-});
+module.exports = { terms, lexicalScore, byRelevance, normTitle, sameWork, dedup, rank, withSourceRank, finalize };
+
+if (require.main === module) {
+  require("./proxy").setupProxy(); // fetch() through HTTPS_PROXY / HTTP_PROXY when set
+  main().catch((e) => {
+    console.error(`[fatal] ${e.message}`);
+    process.exit(2);
+  });
+}

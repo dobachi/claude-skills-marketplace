@@ -18,7 +18,7 @@ Performs literature search, citation analysis, and snowballing using **free offi
 ## Core Principles
 
 1. **API-first**: default to free official sources. No scraping, no paid wrappers.
-2. **DOI is the dedup key.** Cluster preprint↔published via shared DOI suffix or arXiv ID; fall back to (normalized title, first author, year).
+2. **DOI is the dedup key.** Cluster preprint↔published via shared DOI suffix or arXiv ID; fall back to (normalized title, first author, year ±1). Results are ranked by relevance within each source, then merged — citation count only breaks ties.
 3. **Integrity is baked in.** Retraction status checked by default via CrossRef Retraction Watch dataset. Predatory venue heuristics applied.
 4. **Snowballing for systematic recall.** Wohlin (2014) methodology when the user needs comprehensive literature, not just top-N hits.
 5. **Provenance preserved.** Every result tagged with the source backend (S2 / OpenAlex / CrossRef) and timestamp; h-index always reports its source.
