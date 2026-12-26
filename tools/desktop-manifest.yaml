@@ -71,13 +71,13 @@ viable:
                         # refuses to loop without python3; trial run passed (python3 present)
   - session-summary     # summary is reconstructed from the conversation; workspace_facts.sh prints
                         # `git: none` outside a repo and the skill carries on
+  - review-roundtrip    # 2026-12-26 (0.4.1): stdlib-only; claude.ai section attaches files instead of
+                        # paths, finds re-uploaded artifacts by name + hash; carry matches by title.
+                        # CLI round trip (deck with inserted slide, md with inserted heading) passed
 
 # Package only with --experimental. These bundle scripts or assume tools that
 # may not exist on claude.ai. Upload to verify empirically before trusting.
-experimental:
-  - review-roundtrip    # review_sheet.py is stdlib and builds the sheet from pptx/docx/md/pdf, which
-                        # can work inside one claude.ai conversation; the hand-over block (host,
-                        # absolute paths) and carrying sheets/logs across rounds assume a local disk
+experimental: []
 
 # Never package. Documented so the decision is not re-litigated.
 excluded:
