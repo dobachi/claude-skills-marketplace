@@ -23,7 +23,7 @@ expect_not()  { has "$1" && ng "$2: unexpected '$1'" "$OUT" || ok; }
 expect_fhas() { fhas "$1" "$2" && ok || ng "$3: file lacks '$2'" "$(cat "$1")"; }
 expect_fnot() { fhas "$1" "$2" && ng "$3: file has '$2'" "$(cat "$1")" || ok; }
 
-cp "$FX/deck.pptx" "$FX/report.docx" "$FX/report-ja.docx" "$FX/notes.md" "$FX/not-a-doc.txt" .
+cp "$FX/deck.pptx" "$FX/deck-inserted.pptx" "$FX/report.docx" "$FX/report-ja.docx" "$FX/notes.md" "$FX/not-a-doc.txt" .
 
 # ---- new: one artifact per kind ------------------------------------------------------
 run new deck.pptx --out s-pptx.md
@@ -208,13 +208,68 @@ expect_fnot s-r2.md "G-1:" "carry: declined not carried"
 run check s-r2.md; expect_rc 0 "carry: new sheet is clean"
 # a carried comment whose location vanished lands in the global section
 run new notes.md --carry s-pptx.md --out s-r2b.md
-expect_fhas s-r2b.md "（前回 S2） 予算の根拠が弱い" "carry: orphan goes to global"
+expect_fhas s-r2b.md "（前回 S2-2） 予算の根拠が弱い" "carry: orphan goes to global, old id shown"
+expect_fhas s-r2b.md "- [?] G-1: （前回 S2-2）" "carry: orphan renumbered under the global section"
+expect_has "warning: carry: S2" "carry: orphan warned"
+run check s-r2b.md; expect_rc 0 "carry: sheet with orphans is clean"
 python3 - <<'PY' && ok || ng "carry: orphan sits inside the global section"
 import pathlib,sys
 L = pathlib.Path("s-r2b.md").read_text().splitlines()
 g = next(k for k,l in enumerate(L) if "loc: G" in l); h = next(k for k,l in enumerate(L) if k>g and l.startswith("#"))
 sys.exit(0 if any("前回 S2" in l for l in L[g:h]) else 1)
 PY
+
+# ---- carry by title: a slide inserted above shifts every number below it --------------------
+run new deck-inserted.pptx --carry s-pptx.md --out s-ins.md
+expect_rc 0 "carry/insert: new"
+expect_not "warning:" "carry/insert: titles all match, no warning"
+python3 - <<'PY' && ok || ng "carry/insert: comments follow their slide title, not the number" "$(cat s-ins.md)"
+import pathlib, sys
+L = pathlib.Path("s-ins.md").read_text().splitlines()
+def sec(title):
+    i = next(k for k, l in enumerate(L) if l.startswith("## ") and title in l and "loc:" in l)
+    j = next((k for k in range(i + 1, len(L)) if L[k].startswith("#")), len(L))
+    return "\n".join(L[i:j])
+ok = ("- [?] S3-1: 予算の根拠が弱い" in sec("p.3 要旨") and "前回は S2-2（p.2 要旨）" in sec("p.3 要旨")
+      and "- [ ] S5-1: 日付を入れる" in sec("p.5 次の一手")
+      and "予算の根拠" not in sec("p.2 結論") and "日付を入れる" not in sec("p.4 進捗"))
+sys.exit(0 if ok else 1)
+PY
+expect_fhas s-ins.md "| S3-1 | p.3 要旨 | 予算の根拠が弱い | 確認 |" "carry/insert: outcome table uses the new id"
+run check s-ins.md; expect_rc 0 "carry/insert: renumbered sheet is clean"
+
+# ---- carry by title: a Markdown heading inserted above ------------------------------------
+printf '# 背景\n\n本文。\n\n# 方針\n\n方針の本文。\n\n# 日程\n\n日程の本文。\n' > plan.md
+run new plan.md --out s-plan.md
+python3 - <<'PY'
+import pathlib
+p = pathlib.Path("s-plan.md"); s = p.read_text()
+s = s.replace("<!-- loc: H2 -->\n\n> 方針の本文。\n\n- [ ] ", "<!-- loc: H2 -->\n\n> 方針の本文。\n\n- [ ] 方針の根拠を足す", 1)
+s = s.replace("<!-- loc: H3 -->\n\n> 日程の本文。\n\n- [ ] ", "<!-- loc: H3 -->\n\n> 日程の本文。\n\n- [ ] 日程を表に", 1)
+p.write_text(s)
+PY
+run ingest s-plan.md; expect_has "ids assigned: 2" "carry/md: two comments"
+printf '# 前提\n\n前提の本文。\n\n# 背景\n\n本文。\n\n# 方針\n\n方針の本文。\n\n# 日程\n\n日程の本文。\n' > plan.md
+run new plan.md --carry s-plan.md --out s-plan2.md
+expect_rc 0 "carry/md: new after heading insert"
+expect_not "warning:" "carry/md: no warning"
+grep -A6 '## 方針 <!-- loc: H3 -->' s-plan2.md | grep -qF -- "- [ ] H3-1: 方針の根拠を足す" && ok || ng "carry/md: 方針 comment moved H2 -> H3" "$(cat s-plan2.md)"
+grep -A6 '## 日程 <!-- loc: H4 -->' s-plan2.md | grep -qF -- "- [ ] H4-1: 日程を表に" && ok || ng "carry/md: 日程 comment moved H3 -> H4" "$(cat s-plan2.md)"
+grep -A6 '## 背景 <!-- loc: H2 -->' s-plan2.md | grep -qF "方針の根拠" && ng "carry/md: comment left at the old number" || ok
+run check s-plan2.md; expect_rc 0 "carry/md: clean"
+
+# ---- carry: unsure cases are said out loud -------------------------------------------------
+# title renamed -> number fallback with a warning
+printf '# 背景\n\n本文。\n\n# 基本方針\n\n方針の本文。\n\n# 日程\n\n日程の本文。\n' > plan.md
+run new plan.md --carry s-plan.md --out s-plan3.md
+expect_has 'warning: carry: H2 "方針": no place has that title now; kept by number at H2 "基本方針"' "carry: renamed title falls back to the number, warned"
+grep -A6 '## 基本方針 <!-- loc: H2 -->' s-plan3.md | grep -qF -- "- [ ] H2-1: 方針の根拠を足す" && ok || ng "carry: number fallback placed it" "$(cat s-plan3.md)"
+# the same title twice -> ambiguous, warned
+printf '# 背景\n\n本文。\n\n# 日程\n\n一案。\n\n# 方針\n\n方針の本文。\n\n# 日程\n\n二案。\n' > plan.md
+run new plan.md --carry s-plan.md --out s-plan4.md
+expect_has 'warning: carry: H3 "日程": the title matches 2 places (H2, H4); sent to the global section' "carry: duplicate title warned"
+expect_fhas s-plan4.md "（前回 H3-1） 日程を表に" "carry: ambiguous one goes to global, not to the number"
+expect_fhas s-plan4.md "H3-1: 方針の根拠を足す" "carry: unique title still matched"
 
 # ---- where --------------------------------------------------------------------------------
 run where s-r2.md --url-template 'https://{addr}:3000/?file={relpath}'

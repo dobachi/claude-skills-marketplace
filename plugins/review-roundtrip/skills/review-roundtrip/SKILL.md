@@ -146,8 +146,11 @@ review_sheet.py new output/summary.pptx output/report.docx --carry review/review
 ```
 
 The new sheet is built from the rebuilt artifacts (new excerpts, new hashes) and carries every
-`[ ]` and `[?]` item to its location, marked as carried; items whose location disappeared land
-in the global section with their old location named. Then hand over again (step 2).
+`[ ]` and `[?]` item to its location, marked as carried. Locations are matched by slide title or
+heading text first and by number only as a fallback, so an inserted slide does not shift comments
+onto the wrong page; a moved item is renumbered and says where it came from. Items that cannot be
+placed land in the global section with their old id named. Read any `warning: carry:` line and
+fix those by hand before handing over again (step 2).
 
 ## Without a local disk (claude.ai / Claude Desktop)
 
@@ -164,6 +167,9 @@ cannot run here.
 | 4. Apply | global first, then locations **in parallel** | global first, then locations **one at a time**, in the plan's order |
 | 5. Record | `resolve` per comment; `review-log.md` beside the sheet | `resolve` per comment as usual. The sheet's 対応一覧 table is the record that survives; attach `review-log.md` with the sheet, or say it was not kept |
 | 6. Next round | `new --carry` from the previous sheet | same, with the previous sheet uploaded again |
+
+If the uploaded files are read-only, copy the sheet to the outputs folder first and run on the copy
+with `--artifact-dir <upload folder>` so the artifact is still found and hash-checked.
 
 What is lost in claude.ai, and said to the user once at the start of the round:
 

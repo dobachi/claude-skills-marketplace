@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Rebuild the binary fixtures with pandoc. Run once; the outputs are committed.
 deck.pptx    — 4 slides, one with a table (pandoc's title placeholders)
+deck-inserted.pptx — the same deck with a slide "結論" inserted before "要旨": every number
+                 after it shifts by one (the --carry title-matching case)
 report.docx  — nested headings H1..H3, a table, pandoc style ids (Heading1 …)
 report-ja.docx — the same document with Japanese Word style ids ("1", name "見出し 1"):
                  the shape this repo never produces itself
@@ -28,6 +30,7 @@ DECK = """\
 
 来月までに検証を終える。
 """
+DECK_INSERTED = DECK.replace("# 要旨", "# 結論\n\n計画どおりに進んでいる。\n\n# 要旨", 1)
 REPORT = """\
 ---
 title: 実施報告
@@ -65,11 +68,18 @@ def run(*a):
     subprocess.run(a, check=True)
 
 
+def build_inserted():
+    (HERE / "deck-inserted.md").write_text(DECK_INSERTED, encoding="utf-8")
+    run("pandoc", str(HERE / "deck-inserted.md"), "-o", str(HERE / "deck-inserted.pptx"))
+    (HERE / "deck-inserted.md").unlink()
+
+
 def main():
     assert shutil.which("pandoc"), "pandoc required"
     (HERE / "deck.md").write_text(DECK, encoding="utf-8")
     (HERE / "report.md").write_text(REPORT, encoding="utf-8")
     run("pandoc", str(HERE / "deck.md"), "-o", str(HERE / "deck.pptx"))
+    build_inserted()
     run("pandoc", str(HERE / "report.md"), "-o", str(HERE / "report.docx"))
     # Japanese Word shape: style ids 1..9, names 見出し N
     src, dst = HERE / "report.docx", HERE / "report-ja.docx"

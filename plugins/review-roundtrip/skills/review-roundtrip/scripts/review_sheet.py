@@ -66,6 +66,7 @@ L = {
         "hidden": "（非表示）",
         "carried": "第{n}回から持ち越し",
         "carried_from": "（前回 {loc}）",
+        "moved": "前回は {id}（{label}）。見出し・スライドの名前で移した",
         "units": {"pptx": "{n} 枚", "docx": "見出し {n}", "md": "見出し {n}", "pdf": "{n} ページ"},
     },
     "en": {
@@ -91,6 +92,7 @@ L = {
         "hidden": "(hidden)",
         "carried": "carried over from round {n}",
         "carried_from": "(round before: {loc})",
+        "moved": "was {id} ({label}) last round; moved here by its title",
         "units": {"pptx": "{n} slides", "docx": "{n} headings", "md": "{n} headings", "pdf": "{n} pages"},
     },
 }
@@ -490,6 +492,22 @@ def refresh_summary(sheet: Sheet) -> bool:
 # ----------------------------------------------------------------------------- new
 
 
+_LOC_PREFIX = re.compile(r"^p\.\d+\s*")
+_NO_TITLE = {L[k][f] for k in L for f in ("untitled", "hidden")}
+
+
+def title_key(label: str) -> str:
+    """The part of a location label that survives renumbering: no 'p.N', no (untitled)/(hidden)."""
+    t = _LOC_PREFIX.sub("", label or "")
+    for x in _NO_TITLE:
+        t = t.replace(x, "")
+    return " ".join(t.split()).casefold()
+
+
+def art_of(loc_id: str) -> str:
+    return loc_id.rsplit(".", 1)[0] if "." in loc_id else ""
+
+
 def cmd_new(args) -> int:
     T = L[args.lang]
     paths = [Path(p).resolve() for p in args.artifact]
@@ -519,20 +537,85 @@ def cmd_new(args) -> int:
         body.append(f"| {a['idx']} | `{a['path']}` | {T['units'][a['kind']].format(n=len(a['units']))} |")
     body += ["", f"## {T['global']} <!-- loc: G -->", "", T["global_hint"], ""]
 
-    carried: dict[str, list[dict]] = {}
+    carried_src: dict[str, list[dict]] = {}
     if prev:
         for c in prev.comments():
             if prev.full_text(c) and c["mark"] in (" ", "?"):
-                carried.setdefault(c["loc"], []).append(c)
-    carried_any = bool(carried)
+                carried_src.setdefault(c["loc"], []).append(c)
+    carried_any = bool(carried_src)
+    prev_round = prev.meta.get("round", "?") if prev else "?"
 
-    def emit_carried(loc_id: str, lines: list[str]):
-        for c in carried.pop(loc_id, []):
-            cid = f"{c['id']}: " if c["id"] else ""
-            lines.append(f"- [{c['mark']}] {cid}{c['text']}")
+    # Where does each carried comment go? Title first: a slide or heading inserted above shifts
+    # every number below it, so "S7" in the last round may be "S8" now. The number is the
+    # fallback, and anything unsure is said out loud rather than placed silently.
+    new_label: dict[str, str] = {}
+    for a in arts:
+        pre = f"{a['idx']}." if multi else ""
+        for u in a["units"]:
+            new_label[f"{pre}{u['id']}"] = u["label"]
+    by_key: dict[tuple, list[str]] = {}
+    for lid, lab in new_label.items():
+        k = title_key(lab)
+        if k:
+            by_key.setdefault((art_of(lid), k), []).append(lid)
+    prev_label = {l["id"]: l["label"] for l in prev.locs} if prev else {}
+    placed: dict[str, list[tuple]] = {}  # target loc -> [(comment, source loc or None)]
+    orphans: list[tuple] = []
+    warnings: list[str] = []
+    for loc_id, cs in carried_src.items():
+        if loc_id == "G":
+            placed.setdefault("G", []).extend((c, None) for c in cs)
+            continue
+        old = prev_label.get(loc_id, loc_id)
+        k = title_key(old)
+        cands = by_key.get((art_of(loc_id), k), []) if k else []
+        if len(cands) == 1:
+            target = cands[0]
+        elif len(cands) > 1:
+            # the number agrees with one of them: take it. Otherwise the number points at a place
+            # with another title, which is worse than the global section.
+            target = loc_id if loc_id in cands else None
+            if target is None:
+                warnings.append(f"{loc_id} \"{old}\": the title matches {len(cands)} places ({', '.join(cands)}); "
+                                "sent to the global section — move it where it belongs")
+        elif loc_id in new_label:
+            target = loc_id
+            if k and title_key(new_label[loc_id]) != k:
+                warnings.append(f"{loc_id} \"{old}\": no place has that title now; kept by number at "
+                                f"{loc_id} \"{new_label[loc_id]}\" — check where it belongs")
+        else:
+            target = None
+            warnings.append(f"{loc_id} \"{old}\": neither the title nor the number exists now; sent to the global section")
+        if target is None:
+            orphans += [(c, loc_id) for c in cs]
+        else:
+            placed.setdefault(target, []).extend((c, None if target == loc_id else loc_id) for c in cs)
+    if orphans:
+        placed.setdefault("G", []).extend(orphans)
+
+    def emit_carried(target: str, lines: list[str]):
+        items = placed.pop(target, [])
+        used = set()
+        for c, src in items:
+            m = re.search(r"-(\d+)$", c["id"] or "") if src is None else None
+            if m:
+                used.add(int(m.group(1)))
+        nxt = max(used, default=0) + 1
+        for c, src in items:
+            cid, extra, prefix = c["id"], [], ""
+            if src is not None and c["id"]:
+                # a carried id keeps pointing at its location: renumber, and say where it came from
+                cid = f"{target}-{nxt}"
+                nxt += 1
+            if src is not None and target == "G":
+                prefix = T["carried_from"].format(loc=c["id"] or src) + " "
+            elif src is not None:
+                extra = [T["moved"].format(id=c["id"] or src, label=prev_label.get(src, src))]
+            lines.append(f"- [{c['mark']}] {cid + ': ' if cid else ''}{prefix}{c['text']}")
             lines += [f"  {x}" for x in c["cont"]]
             lines += [f"  - ↳ {r}" for r in c["replies"]]
-            lines.append(f"  - ↳ {T['carried'].format(n=prev.meta.get('round', '?'))}")
+            lines += [f"  - ↳ {x}" for x in extra]
+            lines.append(f"  - ↳ {T['carried'].format(n=prev_round)}")
 
     emit_carried("G", body)
     body += ["- [ ] ", ""]
@@ -547,21 +630,6 @@ def cmd_new(args) -> int:
                 body += [f"> {x}" for x in u["excerpt"]] + [""]
             emit_carried(f"{pre}{u['id']}", body)
             body += ["- [ ] ", ""]
-    # carried comments whose location no longer exists go to the global section
-    if carried:
-        gi = next(i for i, s in enumerate(body) if "<!-- loc: G -->" in s)
-        ins = []
-        for loc_id, cs in carried.items():
-            for c in cs:
-                cid = f"{c['id']}: " if c["id"] else ""
-                ins.append(f"- [{c['mark']}] {cid}{T['carried_from'].format(loc=loc_id)} {c['text']}")
-                ins += [f"  - ↳ {r}" for r in c["replies"]]
-                ins.append(f"  - ↳ {T['carried'].format(n=prev.meta.get('round', '?'))}")
-        # insert before the seeded blank item of the global section
-        j = gi + 1
-        while j < len(body) and body[j] != "- [ ] ":
-            j += 1
-        body[j:j] = ins
 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(hdr + body).rstrip("\n") + "\n", encoding="utf-8")
@@ -575,6 +643,8 @@ def cmd_new(args) -> int:
     if prev:
         n = sum(1 for c in prev.comments() if prev.full_text(c) and c["mark"] in (" ", "?"))
         print(f"  carried from {prev.path}: {n}")
+        for w in warnings:
+            print(f"warning: carry: {w}", file=sys.stderr)
     return 0
 
 

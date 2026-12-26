@@ -195,11 +195,20 @@ Comment text is truncated to 80 characters, the note to 160; pipes are escaped.
 `new --carry <previous sheet>`:
 
 - round defaults to previous round + 1
-- every non-empty comment marked `[ ]` or `[?]` is copied, with its id, continuation lines and
-  replies, under the location with the same id in the new sheet, followed by a
-  `↳ 第N回から持ち越し` line
-- a carried comment whose location no longer exists goes into the global section prefixed
-  `（前回 <loc>）`
+- every non-empty comment marked `[ ]` or `[?]` is copied, with its continuation lines and
+  replies, followed by a `↳ 第N回から持ち越し` line
+- where it goes is decided by the location's **title first** (the slide title or heading text,
+  without `p.N`), because a slide or heading inserted above shifts every number below it:
+  - exactly one location in the same artifact has that title → there
+  - several have it → the one with the same number if it is among them; otherwise the global
+    section, with a warning
+  - none has it (renamed, or untitled) → the location with the same number, with a warning
+    when the old one had a title; if that number is gone too, the global section, with a warning
+- a comment that stays at its number keeps its id. One that moves is renumbered for its new
+  location (`S3-1`, after the ids already there) and gets `↳ 前回は S2-2（p.2 要旨）。見出し・
+  スライドの名前で移した`; so `check` stays clean
+- a comment sent to the global section is renumbered `G-n` and prefixed `（前回 <old id>）`
+- warnings go to stderr as `warning: carry: …`; read them and move the item by hand if needed
 - `[x]` and `[-]` items are not carried; the log keeps them
 
 ## `where` output and URL templates
