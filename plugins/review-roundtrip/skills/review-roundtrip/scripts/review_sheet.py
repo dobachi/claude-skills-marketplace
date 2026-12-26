@@ -4,7 +4,8 @@ and an AI, for .pptx / .docx / .md / .pdf artifacts. Stdlib only (pdf needs popp
 
   new     <artifact>... [--out F] [--round N] [--reviewer NAME] [--header TEXT]
                         [--carry PREV] [--depth N] [--excerpt N] [--lang ja|en] [--force]
-  check   <sheet>                      validate; stale artifact and ID problems are findings
+  check   <sheet> [--artifact-dir D]   validate; stale artifact and ID problems are findings
+                                       (a moved artifact is found by name and compared by hash)
   ingest  <sheet>... [--json] [--no-write]   assign IDs, list open comments, print the plan
   resolve <sheet> <id> --status applied|declined|question|open --note TEXT [--where TEXT] [--log F] [--by NAME]
                         note = what was done (required unless open); where = file/slide/section (required for applied)
@@ -423,15 +424,34 @@ def counts(sheet: Sheet) -> dict:
     return out
 
 
-def artifact_state(sheet: Sheet) -> list[tuple[dict, str]]:
-    """(artifact, 'same' | 'changed' | 'missing')"""
+def artifact_state(sheet: Sheet, artifact_dir: str | None = None) -> list[tuple[dict, str]]:
+    """(artifact, 'same' | 'moved' | 'changed' | 'missing'); a["found"] = the file actually compared.
+
+    The sheet records each artifact's absolute path. When the files travel (another machine,
+    a claude.ai conversation where both are uploaded again), that path no longer exists. Then
+    the same file name is looked up in --artifact-dir / $REVIEW_SHEET_ARTIFACT_DIR, then beside
+    the sheet, and compared by hash: an identical file is 'moved' (not stale), a different one
+    is 'changed'. Only the name is used to find a candidate; the hash decides.
+    """
+    dirs = [d for d in (artifact_dir or os.environ.get("REVIEW_SHEET_ARTIFACT_DIR"),) if d]
+    dirs.append(str(sheet.path.resolve().parent))
     res = []
     for a in sheet.artifacts:
         p = Path(a.get("path", ""))
+        moved = False
         if not p.is_file():
+            cand = [Path(d) / p.name for d in dirs if p.name]
+            p = next((c for c in cand if c.is_file()), None)
+            moved = True
+        if p is None:
+            a["found"] = ""
             res.append((a, "missing"))
+            continue
+        a["found"] = str(p.resolve())
+        if sha8(p) != a.get("sha256"):
+            res.append((a, "changed"))
         else:
-            res.append((a, "same" if sha8(p) == a.get("sha256") else "changed"))
+            res.append((a, "moved" if moved else "same"))
     return res
 
 
@@ -579,14 +599,20 @@ def cmd_check(args) -> int:
                             f"saying what was done and where; record it with `resolve --note`")
     if not any(l["id"] == "G" for l in sheet.locs):
         findings.append("no global section (<!-- loc: G -->)")
-    for a, state in artifact_state(sheet):
+    notes = []
+    for a, state in artifact_state(sheet, getattr(args, "artifact_dir", None)):
         if state == "missing":
-            findings.append(f"artifact missing: {a.get('path')}")
+            findings.append(f"artifact missing: {a.get('path')} (also not found by name beside the sheet"
+                            " or in --artifact-dir)")
         elif state == "changed":
-            findings.append(f"artifact changed since the sheet was generated (stale sheet): {a.get('path')}")
+            findings.append(f"artifact changed since the sheet was generated (stale sheet): {a.get('found') or a.get('path')}")
+        elif state == "moved":
+            notes.append(f"artifact moved, same content: {a.get('path')} -> {a['found']}")
     cnt = counts(sheet)
     print(f"sheet: {sheet.path.resolve()} (round {sheet.meta.get('round')}, {len(sheet.locs)} locations)")
     print("comments: " + ", ".join(f"{k} {v}" for k, v in cnt.items()))
+    for n_ in notes:
+        print(f"note: {n_}")
     for f in findings:
         print(f"finding: {f}")
     return 1 if findings else 0
@@ -625,8 +651,8 @@ def cmd_ingest(args) -> int:
             sh.save()
         report["sheets"].append({"path": str(sh.path.resolve()), "round": sh.meta.get("round"),
                                  "reviewer": sh.meta.get("reviewer", ""), "ids_assigned": n, "counts": counts(sh)})
-        for a, state in artifact_state(sh):
-            if state != "same":
+        for a, state in artifact_state(sh, getattr(args, "artifact_dir", None)):
+            if state not in ("same", "moved"):
                 report["stale"].append({"sheet": str(sh.path), "artifact": a.get("path"), "state": state})
         for loc in sh.locs:
             for c in loc["comments"]:
@@ -763,10 +789,11 @@ def cmd_where(args) -> int:
     print(f"- sheet: {sp}  (round {sheet.meta.get('round')}, updated {mtime}, open {cnt['open']}, applied {cnt['applied']}, "
           f"declined {cnt['declined']}, question {cnt['question']})")
     print(f"- log: {log}" + ("" if log.exists() else "  (not yet)"))
-    for a, state in artifact_state(sheet):
-        p = Path(a.get("path", ""))
+    for a, state in artifact_state(sheet, getattr(args, "artifact_dir", None)):
+        p = Path(a.get("found") or a.get("path", ""))
         when = dt.datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M") if p.is_file() else "-"
-        flag = {"same": "", "changed": "  ⚠ changed after the sheet", "missing": "  ⚠ missing"}[state]
+        flag = {"same": "", "moved": f"  (moved from {a.get('path')})",
+                "changed": "  ⚠ changed after the sheet", "missing": "  ⚠ missing"}[state]
         print(f"- artifact {a.get('kind', '')}: {p}  (updated {when}){flag}")
     print(f"- open on this host:  fude-cli here {sp}")
     print(f"- open from another machine (after `fude-cli setup {host}`):  fude-cli remote {host} {sp}")
@@ -809,12 +836,16 @@ def main(argv=None) -> int:
 
     c = sub.add_parser("check", help="validate a sheet")
     c.add_argument("sheet")
+    c.add_argument("--artifact-dir", help="where to look for the artifacts by name when the recorded path is gone "
+                       "(another machine, a re-upload); also $REVIEW_SHEET_ARTIFACT_DIR. The sheet's own folder is always tried")
     c.set_defaults(fn=cmd_check)
 
     g = sub.add_parser("ingest", help="assign ids and print the work plan")
     g.add_argument("sheet", nargs="+")
     g.add_argument("--json", action="store_true")
     g.add_argument("--no-write", action="store_true", help="do not write ids back into the sheet")
+    g.add_argument("--artifact-dir", help="where to look for the artifacts by name when the recorded path is gone "
+                       "(another machine, a re-upload); also $REVIEW_SHEET_ARTIFACT_DIR. The sheet's own folder is always tried")
     g.set_defaults(fn=cmd_ingest)
 
     r = sub.add_parser("resolve", help="record the outcome of one comment")
@@ -830,6 +861,8 @@ def main(argv=None) -> int:
     w = sub.add_parser("where", help="print the hand-over block")
     w.add_argument("sheet")
     w.add_argument("--url-template", help="e.g. https://{addr}:3000/?file={relpath}; also $REVIEW_SHEET_URL_TEMPLATE")
+    w.add_argument("--artifact-dir", help="where to look for the artifacts by name when the recorded path is gone "
+                       "(another machine, a re-upload); also $REVIEW_SHEET_ARTIFACT_DIR. The sheet's own folder is always tried")
     w.set_defaults(fn=cmd_where)
 
     args = ap.parse_args(argv)

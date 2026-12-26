@@ -228,5 +228,24 @@ expect_rc 2 "where: refuses a token in the template"
 run where s-pptx.md
 expect_has "changed after the sheet" "where: stale flag"
 
+# ---- moved artifacts (another machine / claude.ai re-upload) ------------------------------
+mkdir -p moved/elsewhere
+cp deck.pptx moved/deck.pptx
+run new moved/deck.pptx --out moved/s-mv.md; expect_rc 0 "moved: new"
+mv moved/deck.pptx moved/elsewhere/deck.pptx
+run check moved/s-mv.md; expect_rc 1 "moved: recorded path gone, nothing beside the sheet -> missing"
+expect_has "artifact missing" "moved: missing reported"
+run check moved/s-mv.md --artifact-dir moved/elsewhere; expect_rc 0 "moved: --artifact-dir finds it by name, same hash"
+expect_has "artifact moved, same content" "moved: note says where it was found"
+REVIEW_SHEET_ARTIFACT_DIR=moved/elsewhere run check moved/s-mv.md; expect_rc 0 "moved: env var works like --artifact-dir"
+cp moved/elsewhere/deck.pptx moved/deck-copy.pptx; mv moved/elsewhere/deck.pptx moved/deck.pptx
+mkdir -p relocated && cp moved/s-mv.md moved/deck.pptx relocated/ && rm -rf moved
+run check relocated/s-mv.md; expect_rc 0 "moved: sheet and artifact moved together (beside the sheet)"
+run ingest relocated/s-mv.md --no-write; expect_not "stale:" "moved: ingest does not call a moved artifact stale"
+run where relocated/s-mv.md; expect_has "moved from" "moved: where shows the original path"
+cp notes.md relocated/deck.pptx
+run check relocated/s-mv.md; expect_rc 1 "moved: same name, different content -> changed"
+expect_has "stale sheet" "moved: a different file under the same name is stale"
+
 echo "passed $PASS, failed $FAIL"
 [ "$FAIL" -eq 0 ]

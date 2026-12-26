@@ -149,6 +149,32 @@ The new sheet is built from the rebuilt artifacts (new excerpts, new hashes) and
 `[ ]` and `[?]` item to its location, marked as carried; items whose location disappeared land
 in the global section with their old location named. Then hand over again (step 2).
 
+## Without a local disk (claude.ai / Claude Desktop)
+
+The loop is the same; what changes is where files live between rounds. In claude.ai the sandbox
+is per conversation, the reviewer is the user downloading and re-uploading, and there are no
+subagents. Check `python3` first: without it, do not hand-write a sheet (rule 1) — say the tool
+cannot run here.
+
+| Step | Claude Code (above) | claude.ai |
+|---|---|---|
+| 1. Prepare | sheet beside the source in the project | the user uploads the artifact(s); `new` writes the sheet to the outputs folder |
+| 2. Hand over | `where` block: host, absolute paths, open commands | **attach the sheet (and the rebuilt artifacts) as downloadable files** instead. Say the round, and that the sheet must come back together with the artifact it reviews. No host, no paths |
+| 3. Ingest | `check`, `ingest` | the user uploads the filled sheet **and the same artifact**; the recorded path is gone, so the tool finds the artifact by name beside the sheet (or `--artifact-dir`) and compares hashes. `stale:` still means the file differs |
+| 4. Apply | global first, then locations **in parallel** | global first, then locations **one at a time**, in the plan's order |
+| 5. Record | `resolve` per comment; `review-log.md` beside the sheet | `resolve` per comment as usual. The sheet's 対応一覧 table is the record that survives; attach `review-log.md` with the sheet, or say it was not kept |
+| 6. Next round | `new --carry` from the previous sheet | same, with the previous sheet uploaded again |
+
+What is lost in claude.ai, and said to the user once at the start of the round:
+
+- **Persistence between rounds.** Nothing stays in the sandbox; the user keeps the sheet and
+  brings it back. A round whose sheet is not re-uploaded starts from zero.
+- **Parallel application.** No subagents; large rounds take longer, the order is unchanged.
+- **Opening from another device** (`fude-cli`, URL templates). The downloaded file is the hand-over.
+
+What is not lost: anchors, ids, read-only reviewer text, one `resolve` per comment with what
+and where, the carry of open and `[?]` items.
+
 ## Rules
 
 1. **The sheet is generated, never hand-written.** Anchors and hashes come from the artifact.
@@ -158,7 +184,7 @@ in the global section with their old location named. Then hand over again (step 
    never a bare mark. Applied means "changed X in file Y at Z"; declined means why; question
    means which readings. The 対応一覧 table and the log follow from that; they are never edited.
 5. **Every reply ends with `where`.** Host, absolute paths, open commands. No `localhost`-only
-   links, no keys.
+   links, no keys. In claude.ai, attach the files instead (see "Without a local disk").
 6. **One sheet per reviewer per round.** Rounds are files; the log is the history.
 7. **Keep the project's own confidentiality line** on every sheet (`--header`).
 
