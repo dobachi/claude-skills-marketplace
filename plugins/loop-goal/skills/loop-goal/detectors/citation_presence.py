@@ -22,7 +22,10 @@ REF = re.compile(r"\[S-\d+\]")             # 文中の出典参照
 NUM = re.compile(r"[0-9０-９]")             # 数字を含む文だけを対象にする（参照記号は除く）
 SKIP_PREFIX = ("#", "|", "-", "*", "`", ">")   # 見出し・表・箇条書きは対象外
 SKIP_MARK = ("【推】",)                     # 推測と明示した文は対象外
-MIN_LEN = 25                               # これより短い行は見出し断片とみなす
+MIN_LEN = 25                               # これより短い行は見出し断片とみなす…
+# …ただし文末で終わっていれば短くても文として見る。実例（2026-12-26 の試走）:
+# 出典のない「回答した事業者は 1,240 社であった。」（約20字）が MIN_LEN ですり抜けた
+SENTENCE_END = re.compile(r"[。．！？]$|[.!?]$")
 
 # 事実を報告せず、方法や書式を説明する節。見出しに含まれる文字列で指定する。
 # ここを広げるほど検出は緩む。緩めた範囲は「見ていない範囲」として残る。
@@ -59,9 +62,11 @@ def scan(lines):
             continue
         if not s or s.startswith(SKIP_PREFIX) or any(m in s for m in SKIP_MARK):
             continue
-        bare = REF.sub("", s)                       # 参照記号 [S-09] の数字を
-        if len(bare) < MIN_LEN or not NUM.search(bare):   # 「断定の数字」と数えない
+        bare = REF.sub("", s).strip()               # 参照記号 [S-09] の数字を
+        if not NUM.search(bare):                    # 「断定の数字」と数えない
             continue
+        if len(bare) < MIN_LEN and not SENTENCE_END.search(bare):
+            continue                                # 文末の無い短い行だけを断片とみなす
         j = i + 1                                   # 空行を挟んで引用が続くか
         while j < len(lines) and not lines[j].strip():
             j += 1

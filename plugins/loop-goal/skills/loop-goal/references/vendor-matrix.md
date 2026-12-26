@@ -19,10 +19,12 @@ python3 detectors/matrix_freshness.py references/vendor-matrix.md
 | Codex CLI | 0.92.0 | 無し |
 | gemini CLI | 0.1.21 | 無し |
 | agy (Antigravity) | 未インストール | — |
+| claude.ai / Claude Desktop | —（Web） | 無し。呼び出し側も無いので、**1回の返答の中で**モデルが回す（SKILL.md「ループを持たない環境で回す」）。未実測 |
 
 ## 結論 — これは年単位で変わりにくい
 
 `/goal` 相当を持つのは Claude Code だけで、他は呼び出し側がループを書く。
+claude.ai のように呼び出し側も無い環境では、返答の中で上限回数まで回すのが限度になる。
 したがって**移植可能な資産はループではなく、検出器の終了コード**である。
 
 ```bash

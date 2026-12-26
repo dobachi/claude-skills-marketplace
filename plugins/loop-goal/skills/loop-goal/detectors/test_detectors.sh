@@ -23,6 +23,7 @@ CASES=(
   "1|forbidden_phrases.py     f/with_history.md"
   "1|refs_integrity.py        f/broken_ref.md"
   "1|citation_presence.py     f/uncited.md"
+  "1|citation_presence.py     f/short_numeric.md"   # 出典なしの短い数値文（約20字）
   "1|declared_counts.py       f/declared_mismatch.md"
   "1|no_regression.py         f/clean.md f/quotes_emptied.md"
 
