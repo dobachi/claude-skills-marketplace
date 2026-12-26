@@ -79,20 +79,24 @@
   function render() {
     const open = CM.filter(c => !c.resolved); $('#rv-n').textContent = open.length;
     document.querySelectorAll('.rv-i').forEach(b => {
+      if (!b._for) return; // a copy made by the page itself (e.g. a cloned heading) has no item behind it
       const id = b._for.dataset.cid, n = open.filter(c => under(c, id)).length;
       b.querySelector('span').textContent = n || ''; b.classList.toggle('rv-has', n > 0); b.classList.toggle('rv-cur', !!cur && cur.dataset.cid === id);
     });
     const hid = (cur || GLOBAL).dataset.cid;
     let L = tab === 'here' ? CM.filter(c => hid === '_page' ? c.target === '_page' : under(c, hid)) : tab === 'open' ? open : CM;
     L = [...L].reverse();
-    $('#rv-list').innerHTML = L.length ? L.map(c => `<div class="rv-c${c.resolved ? ' rv-res' : ''}"><div class="rv-m"><b>${esc(c.author || T.anon)}</b><span>${esc((c.ts || '').replace('T', ' '))}</span>${(tab !== 'here' || c.target !== hid) ? `<a data-go="${esc(c.target)}">${esc(c.label || c.target)}</a>` : ''}<span class="rv-sp"></span><a data-res="${esc(c.id)}" data-v="${c.resolved ? 0 : 1}">${c.resolved ? T.reopen : T.resolve}</a></div>${c.quote ? `<div class="rv-q">${esc(c.quote)}</div>` : ''}<div class="rv-t">${esc(c.text)}</div>${(c.history || []).length > 1 ? `<div class="rv-hist">${c.history.map(h => esc((T.h[h.op] || h.op) + ' ' + (h.ts || '').replace('T', ' ') + (h.by ? ' ' + h.by : ''))).join(' → ')}</div>` : ''}</div>`).join('') : `<p class="rv-empty">${T.none}</p>`;
-    $('#rv-list').querySelectorAll('[data-go]').forEach(a => a.onclick = () => go(a.dataset.go));
+    $('#rv-list').innerHTML = L.length ? L.map(c => `<div class="rv-c${c.resolved ? ' rv-res' : ''}" data-id="${esc(c.id)}"><div class="rv-m"><b>${esc(c.author || T.anon)}</b><span>${esc((c.ts || '').replace('T', ' '))}</span>${(tab !== 'here' || c.target !== hid) ? `<a data-go="${esc(c.target)}" data-gid="${esc(c.id)}">${esc(c.label || c.target)}</a>` : ''}<span class="rv-sp"></span><a data-res="${esc(c.id)}" data-v="${c.resolved ? 0 : 1}">${c.resolved ? T.reopen : T.resolve}</a></div>${c.quote ? `<div class="rv-q">${esc(c.quote)}</div>` : ''}<div class="rv-t">${esc(c.text)}</div>${(c.history || []).length > 1 ? `<div class="rv-hist">${c.history.map(h => esc((T.h[h.op] || h.op) + ' ' + (h.ts || '').replace('T', ' ') + (h.by ? ' ' + h.by : ''))).join(' → ')}</div>` : ''}</div>`).join('') : `<p class="rv-empty">${T.none}</p>`;
+    $('#rv-list').querySelectorAll('[data-go]').forEach(a => a.onclick = () => go(a.dataset.go, a.dataset.gid));
     $('#rv-list').querySelectorAll('[data-res]').forEach(a => a.onclick = () => resolve(a.dataset.res, a.dataset.v === '1'));
   }
-  function go(id) {
-    const el = byId[id]; if (!el) { select(null, ''); return; }
-    let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); }
-    el.scrollIntoView({ block: 'center' }); select(el, '');
+  function go(id, gid) {
+    const el = byId[id];
+    if (el) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } el.scrollIntoView({ block: 'center' }); }
+    select(el || null, '');
+    // the comment that was clicked: bring it into view in the list and mark it, so it is found among the others on that item
+    const c = gid && $('#rv-list').querySelector('.rv-c[data-id="' + CSS.escape(gid) + '"]');
+    if (c) { c.classList.add('rv-hit'); c.scrollIntoView({ block: 'nearest' }); setTimeout(() => c.classList.remove('rv-hit'), 2500); }
   }
   function select(el, q) {
     document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on'));

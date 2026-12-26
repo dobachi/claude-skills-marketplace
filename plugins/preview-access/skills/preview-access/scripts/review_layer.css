@@ -24,3 +24,5 @@
 #rv-panel .rv-warn{font-size:12px;background:#fff4e5;color:#8a4b00;padding:6px 8px;border-radius:6px;margin-bottom:8px}
 #rv-panel .rv-empty{color:#5f6672;font-size:12.5px}
 @media print{.rv-i,#rv-fab,#rv-panel{display:none}}
+
+.rv-c.rv-hit{outline:2px solid #f59e0b;outline-offset:2px;background:#fffbeb;transition:background .3s}
