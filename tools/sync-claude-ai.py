@@ -23,17 +23,28 @@ claude.ai の画面が変わったら本体ではなくそちらを直す（--ui
   uv run tools/sync-claude-ai.py baseline         # 既に手で上げた分を「アップロード済み」として記録
 共通: --experimental / --only NAME（複数可） / --force（台帳を無視して上げ直す。旧名 --all）
       --display :N（ブラウザを出す画面。省略時は DISPLAY、空なら :2 = k16 の VNC。SSH から実行できる）
+      --display xvfb（画面なし。Xvfb の仮想画面をその場で立てて使い、終わったら止める。VNC 不要）
+  画面なしで回すとき:
+    Chrome の headless は claude.ai の手前の Cloudflare の検証で止まるため使わない。
+    --display xvfb は普通の Chrome を見えない仮想画面に出すので、検証は出ない（2026-12 時点で確認）。
+    login だけは手でログインするので画面が要る。ログインが切れたら --display :2（VNC）で login し直す。
+    --inspect も画面が要るので xvfb とは併用できない。Xvfb は apt の xvfb パッケージ。
   例: uv run tools/sync-claude-ai.py push --only doc-review --force   # 1 件だけ上げ直す
 """
 
 from __future__ import annotations
 
 import argparse
+import atexit
 import datetime as dt
 import importlib.util
 import json
 import os
 import re
+import select
+import shutil
+import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -134,10 +145,48 @@ def open_context(p, headless=False):
     )
 
 
+XVFB_SCREEN = "1280x900x24"
+
+
+def start_xvfb() -> str:
+    """Xvfb を空いている画面番号で立て、終了時に止める。画面番号（":99" など）を返す。"""
+    exe = shutil.which("Xvfb")
+    if not exe:
+        raise SystemExit("Xvfb が見つからない。sudo apt install xvfb で入れるか、--display :2（VNC）を使う")
+    r, w = os.pipe()
+    # -displayfd: 空いている番号を Xvfb 自身が選び、その番号を w に書く
+    proc = subprocess.Popen([exe, "-displayfd", str(w), "-screen", "0", XVFB_SCREEN, "-nolisten", "tcp"],
+                            pass_fds=(w,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.close(w)
+
+    def stop():
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    atexit.register(stop)
+    # kill（SIGTERM）で止められても Xvfb を残さない
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    ready, _, _ = select.select([r], [], [], 10)
+    num = os.read(r, 32).decode().strip() if ready else ""
+    os.close(r)
+    if not num.isdigit():
+        stop()
+        raise SystemExit("Xvfb が起動しなかった（10 秒待っても画面番号が返らない）")
+    print(f"（Xvfb を :{num} に立てた。終了時に止める）", file=sys.stderr)
+    return f":{num}"
+
+
 def setup_display(display: str | None) -> None:
-    """ブラウザを出す画面を決める。SSH から実行して DISPLAY が空のときは VNC の画面を使う。"""
+    """ブラウザを出す画面を決める。SSH から実行して DISPLAY が空のときは VNC の画面を使う。
+    "xvfb" なら仮想画面をその場で立てる（画面なし）。"""
     xauth = Path.home() / ".Xauthority"  # Xvnc (tigervnc) が使う認証ファイル
-    if display:
+    if display == "xvfb":
+        os.environ["DISPLAY"] = start_xvfb()
+        os.environ.pop("XAUTHORITY", None)   # 立てた Xvfb は認証なし（-nolisten tcp でローカルのみ）
+    elif display:
         os.environ["DISPLAY"] = display
         # 画面を明示したら、元のシェルの XAUTHORITY（GNOME の :0 用など）は別の画面の
         # ものなので使わない。:2 の認証は ~/.Xauthority にある
@@ -552,12 +601,17 @@ def main() -> int:
     ap.add_argument("--force", "--all", dest="force", action="store_true",
                     help="台帳を無視して上げ直す。--only と組み合わせて使う想定（--only なしは全件なので確認を一度挟む）")
     ap.add_argument("--display", metavar="DISP",
-                    help=f"ブラウザを出す X の画面（例 :2）。省略時は DISPLAY、それも空なら {DEFAULT_DISPLAY}（k16 の VNC）")
+                    help=f"ブラウザを出す X の画面（例 :2）。xvfb なら仮想画面を立てて画面なしで動かす。"
+                         f"省略時は DISPLAY、それも空なら {DEFAULT_DISPLAY}（k16 の VNC）")
     ap.add_argument("--ui", type=Path, default=UI_FILE,
                     help=f"画面要素の yaml（既定 {UI_FILE.relative_to(REPO)}）")
     ap.add_argument("--timeout", type=float, default=30, help="1 件の結果を待つ秒数（既定 30）")
     ap.add_argument("--inspect", action="store_true", help="probe 後・失敗時に Playwright Inspector で止める")
     args = ap.parse_args()
+    if args.display == "xvfb" and args.command == "login":
+        ap.error("login は手でログインするので画面が要る。--display :2（VNC）などで実行する")
+    if args.display == "xvfb" and args.inspect:
+        ap.error("--inspect は Inspector の画面を見るので xvfb とは併用できない")
     if args.command in ("login", "probe", "push"):
         setup_display(args.display)
     return {"login": cmd_login, "plan": cmd_plan, "probe": cmd_probe,
