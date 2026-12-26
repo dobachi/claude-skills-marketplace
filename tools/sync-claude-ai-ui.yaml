@@ -1,0 +1,119 @@
+# tools/sync-claude-ai.py が claude.ai のスキル画面で触る要素の一覧。
+#
+# claude.ai の画面構成は公開された約束ではなく、予告なく変わる。画面が変わったら
+# スクリプト本体ではなく、このファイルを直す。材料は
+#   uv run tools/sync-claude-ai.py probe            # スクショ・controls.json・page.html を保存
+#   uv run tools/sync-claude-ai.py probe --inspect  # Playwright Inspector で要素を選ぶ
+# 別のファイルを試すときは --ui PATH で差し替えられる。
+#
+# 各項目は候補のリストで、上から順に試し、最初に見えたものを使う。候補の書き方:
+#   {role: button, name: "正規表現"}  -> page.get_by_role(role, name=re.compile(正規表現, I))
+#   {text: "正規表現"}                -> page.get_by_text(re.compile(正規表現, I))
+#   {label: "正規表現"}               -> page.get_by_label(re.compile(正規表現, I))
+#   {css: "セレクタ"}                 -> page.locator(セレクタ)
+# 正規表現・セレクタの中の "{name}" はスキル名に置き換わる（正規表現では re.escape 済み）。
+# 書式は tools/claude-ai-ui.yaml（upload-claude-ai.py 用）と同じ。
+
+# スキル一覧のページ
+# 2026-12-26 の probe: /customize/skills は /plugins?filter=skills-only に転送される
+skills_url: https://claude.ai/plugins?filter=skills-only
+
+# この文字列を含む URL に飛ばされたら、ログインしていない
+login_url_markers: ["/login", "/signup", "/logout", "accounts.google.com"]
+
+# スキル画面が描画されたら現れるもの（見つからなくても続行するが、警告を出す）
+# 2026-12-26 の probe: /customize/skills を開くと見出しは「プラグイン」で、
+# 「すべて / コネクタ / Skills」の切り替えがある画面になっていた。
+page_ready:
+  - {role: heading, name: "^(プラグイン|plugins)$"}
+  - {role: heading, name: "^(スキル|skills)$"}
+  - {text: "^skills$|^スキル$"}
+
+# 任意: 一覧をスキルだけに絞る切り替え。page_ready の後に押す。
+# 2026-12-26 の probe: <span role="radio">Skills</span>（隣は「すべて」「コネクタ」）
+skills_tab:
+  - {role: radio, name: "^(skills|スキル)$"}
+  - {role: tab, name: "^(skills|スキル)$"}
+
+# 追加・アップロードの入口（スキル画面の「+」など）
+# 2026-12-26 の probe: 右上の <button aria-label="追加">追加 ▾</button>（押すとメニューが出る）
+add_button:
+  - {role: button, name: "^追加$"}
+  - {role: button, name: "(add|create|new|upload)\\s*(a\\s*)?skill|スキル.*(追加|作成|アップロード)"}
+  - {role: button, name: "^\\s*\\+\\s*$"}
+  - {role: button, name: "^(add|create|new|追加)$"}
+  - {css: "button[aria-label*='Add' i]"}
+
+# 任意: add_button の後に出るメニュー項目
+# 2026-12-26 の probe: 項目は「プラグインをアップロード」「カスタムコネクタを追加」
+# 「別のアカウントを追加」「プラグインを作成する」「Claude と作成」「マーケットプレイスを追加」
+# (すべて <div role="menuitem">)。「スキルをアップロード」は無く、スキルもプラグインの一覧に
+# 「Skills・自分が作成」として並ぶので、「プラグインをアップロード」を使う。
+# 未確認: このダイアログがスキルの zip (<name>/SKILL.md) を受け付けるか。
+upload_menu_item:
+  - {role: menuitem, name: "^(スキル|skill).*(アップロード|upload)"}
+  - {role: menuitem, name: "^プラグインをアップロード$|^upload (a )?plugin$"}
+  - {role: menuitem, name: "upload|アップロード"}
+  - {role: option, name: "upload|アップロード"}
+  - {role: button, name: "upload a skill|upload skill|zip|アップロード"}
+
+# 任意: OS のファイル選択を開くボタンやドロップ領域。file_input に直接入れられれば使わない
+choose_file_button:
+  - {role: button, name: "browse|choose file|select file|ファイルを選択|参照"}
+  - {text: "drag|drop|browse|choose.*file|select.*file|ファイルを選択|ドラッグ"}
+
+# zip を直接入れる input（非表示でもよい）
+file_input:
+  - {css: "input[type=file][accept*='zip' i]"}
+  - {css: "input[type=file]"}
+
+# 任意: ファイル選択後に押す確定ボタン（ダイアログ内）
+# 2026-12-26 の probe: ダイアログの外の候補だと、画面右上の「追加」に当たってしまう。
+# ダイアログの中のボタンだけを見る (Playwright の CSS 拡張 :text-matches)。
+# 2026-12-26 の push: アップロードはダイアログではなく別ページ（見出し「プラグインをアップロード」）で、
+# ファイルを選ぶとプレビューが出て、下の「アップロード」「キャンセル」ボタンで確定する。
+submit_button:
+  - {css: "[role=dialog] button:text-matches('^(upload|create|add|save|continue|done|アップロード|追加|作成|保存|続行|完了)$', 'i')"}
+  - {role: button, name: "^(アップロード|upload)$"}
+
+# 任意: アップロードのページ（フォーム）。送信後これが消えたら、確定したとみなして一覧の確認に進む
+upload_form:
+  - {role: heading, name: "^(プラグインをアップロード|upload (a )?plugin)$"}
+
+# 同名のスキルが既にあるときの確認。出たら replace_confirm を押す
+replace_prompt:
+  - {text: "already exists|replace|overwrite|既に存在|置き換え|上書き"}
+replace_confirm:
+  - {role: button, name: "replace|overwrite|update|置き換え|上書き|更新"}
+
+# 成功: 完了メッセージ、または一覧にスキル名が見えること
+success:
+  - {text: "skill (uploaded|added|updated)|アップロードしました|追加しました|更新しました"}
+# 2026-12-26 の probe: 一覧の行は <button id="plugins-row-<スキル名>@My Uploads"
+# aria-label="Academic researcherを表示">。表示名は「Academic researcher」のように
+# 整形されるので、名前の完全一致ではなく id で探す。一覧は先頭 4 件だけ出て残りは
+# 「ほか N 件」にまとまるので、search_box で絞り込んでから探す。
+# 2026-12-26 の push: 検索欄に入れても一覧は絞り込まれず、検索欄の下に候補が出る
+# （「Doc review」「Skills · 自分が作成」）。候補は表示名（{title} / {title_re} = doc-review → doc review / doc[- ]review、
+# 大文字小文字は無視）で探す。
+skill_in_list:
+  - {css: "[id='plugins-row-{name}@My Uploads']"}
+  - {css: "[id^='plugins-row-{name}@']"}
+  - {css: "[role=option]:has(:text-matches('^{title_re}$', 'i')):has-text('自分が作成')"}
+  - {css: "[role=option]:has(:text-matches('^{title_re}$', 'i')):has-text('by you')"}
+  # 最後の手段: 表示名と完全一致する文字（自分の作成かは見ない）
+  - {text: "^{title}$"}
+
+# 任意: 一覧の検索欄。skill_in_list を探す前にスキル名を入れて絞り込む。
+# 2026-12-26 の probe: <input role="combobox" aria-label="検索" placeholder="検索">
+search_box:
+  - {role: combobox, name: "^(検索|search)$"}
+  - {css: "input[placeholder='検索']"}
+
+# 失敗として止めるメッセージ
+# 2026-12-26 の probe: 画面全体の文字で探すと、関係のない「ログ・エラー」に当たる。
+# 通知 (role=alert) とダイアログの中だけを見る。
+error:
+  - {role: alert, name: "failed|error|invalid|couldn.t|unable|エラー|失敗|無効"}
+  - {css: "[role=dialog] :text-matches('upload failed|invalid|could not|unable|エラー|失敗|無効', 'i')"}
+  - {text: "アップロードに失敗|アップロードできません|upload failed|invalid (file|archive|zip|skill)|無効なファイル"}

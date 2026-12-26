@@ -112,7 +112,29 @@ def run_validator(names: list[str]) -> tuple[bool, str]:
     return ok, "\n".join(l for l in out_lines if l)
 
 
+def git_ignored(paths: list[Path]) -> set[Path]:
+    """Paths among `paths` that .gitignore excludes (e.g. a local node_modules).
+
+    Only ignored files are dropped; untracked-but-not-ignored files (a skill
+    still being written) are kept. If git is unavailable, nothing is dropped.
+    """
+    if not paths:
+        return set()
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(REPO), "check-ignore", "--stdin", "-z"],
+            input="\0".join(str(p) for p in paths) + "\0",
+            capture_output=True, text=True,
+        )
+    except OSError:
+        return set()
+    if r.returncode not in (0, 1):  # 1 = nothing ignored; anything else = git error
+        return set()
+    return {Path(x) for x in r.stdout.split("\0") if x}
+
+
 def iter_files(root: Path):
+    candidates = []
     for p in sorted(root.rglob("*")):
         if p.is_dir():
             continue
@@ -120,7 +142,9 @@ def iter_files(root: Path):
             continue
         if p.suffix in SKIP_SUFFIXES:
             continue
-        yield p
+        candidates.append(p)
+    ignored = git_ignored(candidates)
+    yield from (p for p in candidates if p not in ignored)
 
 
 def zip_skill(name: str, dest_dir: Path) -> tuple[Path, str]:
@@ -136,7 +160,10 @@ def zip_skill(name: str, dest_dir: Path) -> tuple[Path, str]:
             arcname = Path(name) / f.relative_to(src)
             zi = zipfile.ZipInfo(str(arcname), date_time=(2020, 1, 1, 0, 0, 0))
             zi.compress_type = zipfile.ZIP_DEFLATED
-            zi.external_attr = 0o644 << 16
+            # Keep the executable bit (gate.sh, test scripts): without it `./gate.sh`
+            # fails with Permission denied once the zip is unpacked.
+            mode = 0o755 if f.stat().st_mode & 0o111 else 0o644
+            zi.external_attr = mode << 16
             zf.writestr(zi, f.read_bytes())
     return zpath, sha256_of(zpath)
 

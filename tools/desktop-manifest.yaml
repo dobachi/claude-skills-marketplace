@@ -54,24 +54,25 @@ viable:
   - social-post         # check_post.py needs python3; the steps still work without running it
   - debrief-report      # Markdown report is the source of truth; the .pptx hand-off to
                         # pptx-build degrades to a deck spec, which is still useful output
-
-# Package only with --experimental. These bundle scripts or assume tools that
-# may not exist on claude.ai. Upload to verify empirically before trusting.
-experimental:
-  - fact-checker        # Node + Puppeteer + Task tool: the open question — does the sandbox run it?
+  # 2026-12-26 experimental から移した。本体は文章で、同梱スクリプトは補助（pptx-build と
+  # literature-search は claude.ai で 1 回動かして確かめる前提）
   - literature-search   # Node scripts hitting external APIs; network is settings-dependent
   - document-figures    # Puppeteer + poppler; heavy external deps
   - doc-refactor        # ships diagnose.py; skill works without it, but verify
   - essence-distiller   # ships distill_scan.py; same
   - pptx-build          # ships build_deck.py needing python-pptx; generator won't run without the package
-  - pdf-extract         # triage_pdf.py wants poppler/pypdf, and the routing assumes OCR and
-                        # layout parsers that may not exist in the sandbox; the file-upload
-                        # path may cover it — verify empirically
   - longform-discipline # the discipline itself is prose, but the gate is drift_scan.py (python3,
                         # optional SudachiPy); without it the loop falls back to human review
-  - loop-goal           # ships gate.sh + python detectors, and assumes a loop controller
-                        # (/loop, /goal) plus detector files that persist on disk — neither
-                        # exists on claude.ai; package it, but verify before trusting
+  - fact-checker        # 2026-12-26: Phase 3 picks Full (Node+Puppeteer+Task) or Sequential
+                        # (built-in web search/fetch, one claim at a time); workflow is prose
+  - pdf-extract         # 2026-12-26: falls back to pdfplumber/pypdf/pytesseract when the layout
+                        # parsers are absent; checks OCR languages; scoped away from the general pdf skill
+  - loop-goal           # 2026-12-26: no-loop section (claude.ai) — loops inside one reply up to a cap,
+                        # refuses to loop without python3; trial run passed (python3 present)
+
+# Package only with --experimental. These bundle scripts or assume tools that
+# may not exist on claude.ai. Upload to verify empirically before trusting.
+experimental:
 
 # Never package. Documented so the decision is not re-litigated.
 excluded:
