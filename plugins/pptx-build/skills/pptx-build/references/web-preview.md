@@ -50,7 +50,7 @@ images carry their real width and height so the page does not jump while they lo
 ## Building it
 
 ```bash
-assets/preview_web.sh DECK.pptx [-s deck.yaml] [-o OUT] [-r 110] [-q 78] \
+bash assets/preview_web.sh DECK.pptx [-s deck.yaml] [-o OUT] [-r 110] [-q 78] \
     [--title T] [--subtitle S] [--lang auto|ja|en] [--serve [ADDR:]PORT]
 ```
 
@@ -108,8 +108,8 @@ caption.
 Where Claude Artifacts are not reachable, serve the same folder over HTTP:
 
 ```bash
-assets/preview_web.sh DECK.pptx -s deck.yaml -o OUT --serve 8765       # build, then serve
-assets/preview_web.sh --serve-only 8765 -o OUT                         # serve without building
+bash assets/preview_web.sh DECK.pptx -s deck.yaml -o OUT --serve 8765       # build, then serve
+bash assets/preview_web.sh --serve-only 8765 -o OUT                         # serve without building
 ```
 
 It starts `assets/preview_server.py --bind ADDR --port PORT --directory OUT` in the background (it
@@ -155,8 +155,8 @@ box under the image, and the header gets a **Notes** switch (key `n` on a PC) th
 all of them at once.
 
 ```bash
-assets/preview_web.sh DECK.pptx -s deck.yaml -o OUT --notes show [--comments]
-assets/preview_web.py OUT --spec deck.yaml --notes hide          # JPEGs already rendered
+bash assets/preview_web.sh DECK.pptx -s deck.yaml -o OUT --notes show [--comments]
+python3 assets/preview_web.py OUT --spec deck.yaml --notes hide          # JPEGs already rendered
 ```
 
 - **Where the text comes from**: the spec's `notes:` with `-s`, else the `.pptx` notes page. A
@@ -176,8 +176,8 @@ Opt-in. Without `--comments` the page is byte-for-byte what it was (a test compa
 or a phone, and the comments come back to Claude without retyping.
 
 ```bash
-assets/preview_web.sh DECK.pptx -s deck.yaml -o OUT --comments [--review-labels "OK,要修正,質問"]
-assets/preview_web.py OUT --spec deck.yaml --comments          # JPEGs already rendered
+bash assets/preview_web.sh DECK.pptx -s deck.yaml -o OUT --comments [--review-labels "OK,要修正,質問"]
+python3 assets/preview_web.py OUT --spec deck.yaml --comments          # JPEGs already rendered
 ```
 
 What it adds:
@@ -264,7 +264,7 @@ and sends nothing.
 2. Turn either into the comment list, re-mapped to the current deck:
 
    ```bash
-   assets/preview_comments.py <scratchpad>/reviews-dump --spec deck.yaml     # or  OUT,  review.md
+   python3 assets/preview_comments.py <scratchpad>/reviews-dump --spec deck.yaml     # or  OUT,  review.md
    ```
 
    Prints one `p12 [slide-id] 要修正: …` line per slide in page order (continuation lines indented

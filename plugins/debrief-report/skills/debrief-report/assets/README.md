@@ -19,5 +19,5 @@ C〜D〜E に専用テンプレートを置いていないのは、基本テン�
 cd <pptx-build>/skills/pptx-build/assets
 python3 validate_deck.py <このディレクトリ>/profiles/academic-conference/deck.yaml
 python3 build_deck.py    <同上> -o debrief.pptx        # 会社テンプレなら --template corp.pptx
-./render_preview.sh debrief.pptx                        # Gate 3 でPNGを確認
+bash render_preview.sh debrief.pptx                        # Gate 3 でPNGを確認
 ```

@@ -103,7 +103,7 @@ python3 detectors/applicability_report.py 対象.md
 
 # 毎回: ゲートを回す
 cp 対象.md /tmp/base.md
-BASE=/tmp/base.md ./gate.sh 対象.md
+BASE=/tmp/base.md bash gate.sh 対象.md
 
 # ときどき: 引用が原文に実在するかを照合し、台帳に落とす（ループの外）
 python3 detectors/span_verify.py 対象.md /tmp/gate/doc.verified

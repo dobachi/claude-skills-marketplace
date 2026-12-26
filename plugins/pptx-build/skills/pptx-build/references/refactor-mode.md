@@ -53,7 +53,7 @@ python3 build_deck.py deck.yaml -o refactored.pptx --template corp.pptx
 
 # 5. Audit the artifact, then look at it.
 python3 audit_pptx.py refactored.pptx
-./render_preview.sh refactored.pptx
+bash render_preview.sh refactored.pptx
 ```
 
 Relative `image:` paths in the spec resolve **against the spec file**, so a spec

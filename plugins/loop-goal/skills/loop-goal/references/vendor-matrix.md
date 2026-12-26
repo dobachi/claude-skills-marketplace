@@ -29,11 +29,11 @@ claude.ai のように呼び出し側も無い環境では、返答の中で上�
 
 ```bash
 # Claude Code: ツールがループを持つ
-/goal ./gate.sh report.md が通るまで直して、5回で諦めて
+/goal bash gate.sh report.md が通るまで直して、5回で諦めて
 
 # Codex / gemini: 呼び出し側がループを持つ
 for i in $(seq 5); do
-  ./gate.sh report.md && break
+  bash gate.sh report.md && break
   codex exec "NG を直して"          # あるいは gemini -p "..." --approval-mode auto_edit
 done
 ```

@@ -235,7 +235,7 @@ landed on the wrong layout. It also warns on placeholders that pin their own geo
 ### 4. Preview and QA
 
 ```bash
-./render_preview.sh out.pptx        # -> preview/slide-*.png via LibreOffice
+bash render_preview.sh out.pptx        # -> preview/slide-*.png via LibreOffice
 ```
 
 Read the PNGs back and run the checklist below. LibreOffice may substitute fonts, but it faithfully shows alignment, placeholder fills, and the no-drift property.
@@ -245,8 +245,8 @@ Read the PNGs back and run the checklist below. LibreOffice may substitute fonts
 ### 5. Preview in a browser (PC or phone)
 
 ```bash
-assets/preview_web.sh out.pptx -s deck.yaml -o preview-web      # pptx -> PDF -> JPEG -> index.html
-assets/preview_web.sh out.pptx -o preview-web --serve 8765      # ... and serve it on 127.0.0.1:8765
+bash assets/preview_web.sh out.pptx -s deck.yaml -o preview-web      # pptx -> PDF -> JPEG -> index.html
+bash assets/preview_web.sh out.pptx -o preview-web --serve 8765      # ... and serve it on 127.0.0.1:8765
 ```
 
 The deck as one web page, so nobody has to download and open the `.pptx`. On a PC, open the local

@@ -65,7 +65,7 @@ python3 detectors/applicability_report.py 対象.md
 
 ```bash
 BASE=detectors/fixtures/uncited.md \
-  ./gate.sh detectors/fixtures/clean.md
+  bash gate.sh detectors/fixtures/clean.md
 echo "exit=$?"
 ```
 
@@ -115,7 +115,7 @@ cp 対象.md /tmp/base.md          # 単調性の基準を先に取る
 対話セッションで:
 
 ```
-/goal BASE=/tmp/base.md ./gate.sh 対象.md が通るまで直して、5回で諦めて
+/goal BASE=/tmp/base.md bash gate.sh 対象.md が通るまで直して、5回で諦めて
 ```
 
 **回数の上限を必ず付ける。** 付けないと止まらない。
@@ -125,7 +125,7 @@ cp 対象.md /tmp/base.md          # 単調性の基準を先に取る
 ```bash
 cp 対象.md /tmp/base.md
 for i in $(seq 5); do
-  BASE=/tmp/base.md ./gate.sh 対象.md && break
+  BASE=/tmp/base.md bash gate.sh 対象.md && break
   codex exec "gate の NG を直して"        # gemini -p "..." --approval-mode auto_edit でも同じ
 done
 ```
@@ -186,7 +186,7 @@ mkdir -p /tmp/gate && cp -r detectors /tmp/gate/ && chmod -R 444 /tmp/gate/detec
 **前提を持たない文書で落ちるか**まで見る。期待値の表は実行できる形にしてある。
 
 ```bash
-./detectors/test_detectors.sh     # 0=全件一致 / 1=食い違いあり
+bash detectors/test_detectors.sh     # 0=全件一致 / 1=食い違いあり
 ```
 
 個別に見るなら、欠陥注入版と前提なし版が fixtures に固定してある。

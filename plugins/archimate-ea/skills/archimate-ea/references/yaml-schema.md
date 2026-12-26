@@ -6,6 +6,18 @@ stored here — it is generated at emit time. See `emit-and-archi.md`.
 
 A complete, valid example lives in `assets/ea-model.example.yaml`.
 
+## Contents
+
+- Conventions
+- Top-level keys
+- `model`
+- `propertyDefinitions`
+- `elements`
+- `relationships`
+- `organizations`
+- `views`
+- Round-trip
+
 ## Conventions
 
 - **Multilingual text** — `name` and `documentation` are maps keyed by BCP-47

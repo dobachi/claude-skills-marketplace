@@ -2,7 +2,7 @@
 name: loop-goal
 description: "文書の検証ループで、終了条件を決定的な検出器の終了コードに落とす。検出器の集合でゲートを組み、削除で満たせないよう下限を添え、検出器を作る側と満たす側を機構で分離する。レビュー工程を2回入れる（回す前に別コンテキストにゲートの抜け道を探させ、通過後に成果物をレビューして指摘を検出器・人の判断・記録に仕分ける）。レビューの結論は停止条件にしない。ゴール設計・ループ設計・検証ループを組むとき、/goal や /loop に渡す停止条件を書くとき、『OKになるまで直して』と頼みたくなったときに使う。対象は文書に限る（コードは既製の判定器があり事情が違う）。測るのは追跡可能性であって正しさではない。"
 metadata:
-  version: 0.5.0
+  version: 0.5.1
   requires:
     bins: [python3]
 ---
@@ -71,7 +71,7 @@ python3 detectors/applicability_report.py 対象.md    # 判定しない。数�
 3つ目を見なかったせいで、出典ゼロの文書を素通しする検出器を2本出荷しかけた。
 
 ```bash
-./detectors/test_detectors.sh     # 期待値の表を走らせる。0=全件一致
+bash detectors/test_detectors.sh     # 期待値の表を走らせる。0=全件一致
 ```
 
 ### 3. 終了条件にしないものを外に出す
@@ -157,10 +157,10 @@ gate() {
 
 ```bash
 # Claude Code: ツールがループを持つ
-/goal gate.sh report.md が通るまで直して、5回で諦めて
+/goal bash gate.sh report.md が通るまで直して、5回で諦めて
 
 # Codex / gemini: 呼び出し側がループを持つ
-for i in $(seq 5); do gate.sh report.md && break; codex exec "NG を直して"; done
+for i in $(seq 5); do bash gate.sh report.md && break; codex exec "NG を直して"; done
 
 # ループ機構を持たない環境（claude.ai / Claude Desktop）: 1回の返答の中で回す
 # → 下の「ループを持たない環境で回す」。保証が弱くなる

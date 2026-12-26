@@ -125,7 +125,7 @@ python3 scripts/trace_coverage.py ea-model.yaml --format json
 
 # emit PlantUML views (one .puml per view) and render if plantuml+graphviz present
 python3 scripts/emit_plantuml.py ea-model.yaml -o out/
-./assets/render_plantuml.sh out/views/*.puml               # best-effort PNG
+bash assets/render_plantuml.sh out/views/*.puml               # best-effort PNG
 
 # emit Open Group Exchange XML for Archi (File → Import → Open Exchange File)
 # default --layout layered arranges views in layer bands (top-down); grid|none also available

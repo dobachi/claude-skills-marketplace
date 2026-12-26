@@ -73,7 +73,7 @@ instead of a plain static server. Nothing in the site is rebuilt or edited: ever
 gets the comment layer injected before `</body>`.
 
 ```bash
-scripts/review_server.py SITE_DIR --addr <addr> --port <port>       # store: SITE_DIR/.reviews/comments.jsonl
+python3 scripts/review_server.py SITE_DIR --addr <addr> --port <port>       # store: SITE_DIR/.reviews/comments.jsonl
 python3 -u scripts/watch_comments.py SITE_DIR/.reviews/comments.jsonl   # as a Monitor: one line per new comment
 ```
 

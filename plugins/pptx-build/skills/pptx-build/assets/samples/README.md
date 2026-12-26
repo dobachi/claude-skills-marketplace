@@ -8,7 +8,7 @@ Build and inspect any of them:
 cd assets
 python3 validate_deck.py samples/recommendation-scqa.yaml   # read the spine + lint
 python3 build_deck.py    samples/recommendation-scqa.yaml -o /tmp/out.pptx
-./render_preview.sh /tmp/out.pptx                            # eyeball the PNGs
+bash render_preview.sh /tmp/out.pptx                            # eyeball the PNGs
 ```
 
 | Sample | Argument shape | Use it when… | Structure it shows |

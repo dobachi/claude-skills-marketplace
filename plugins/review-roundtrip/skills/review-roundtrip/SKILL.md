@@ -35,7 +35,7 @@ All commands are `python3 <skill-dir>/scripts/review_sheet.py <subcommand>`. Std
 ## 1. Prepare: the sheet
 
 ```bash
-review_sheet.py new output/summary.pptx output/report.docx \
+python3 scripts/review_sheet.py new output/summary.pptx output/report.docx \
     --out review/review-r1.md --header "情報区分: 社外秘" [--reviewer NAME] [--depth 2] [--lang en]
 ```
 
@@ -62,7 +62,7 @@ review_sheet.py new output/summary.pptx output/report.docx \
 Every reply that creates or updates a sheet ends with the output of
 
 ```bash
-review_sheet.py where review/review-r1.md [--url-template 'https://{addr}:3000/?file={relpath}']
+python3 scripts/review_sheet.py where review/review-r1.md [--url-template 'https://{addr}:3000/?file={relpath}']
 ```
 
 verbatim: host, absolute path of the sheet, the log, each artifact with its timestamp, and
@@ -76,8 +76,8 @@ the template. If the project uses a browser editor with a URL scheme, set
 ## 3. Ingest
 
 ```bash
-review_sheet.py check  review/review-r1.md            # format, duplicate ids, stale artifact
-review_sheet.py ingest review/review-r1.md [more sheets] [--json]
+python3 scripts/review_sheet.py check  review/review-r1.md            # format, duplicate ids, stale artifact
+python3 scripts/review_sheet.py ingest review/review-r1.md [more sheets] [--json]
 ```
 
 `ingest` gives every non-empty comment an id (`G-1`, `S3-2`, `A2.H4-1`), turns lines the
@@ -114,10 +114,10 @@ One `resolve` per comment, as soon as that comment is done. The reviewer reads t
 the chat: what was done to each comment has to be *in the sheet*, next to the comment.
 
 ```bash
-review_sheet.py resolve review/review-r1.md S3-2 --status applied \
+python3 scripts/review_sheet.py resolve review/review-r1.md S3-2 --status applied \
     --note "2 つ目の箇条書きを削り、根拠を注に移した" --where "deck.yaml slide 3 → summary.pptx p.3" [--by worker-a]
-review_sheet.py resolve review/review-r1.md G-1 --status declined --note "読み手の指定どおりの量なので据え置き"
-review_sheet.py resolve review/review-r1.md S5-1 --status question --note "表を残すか図にするか。図なら数値は注へ"
+python3 scripts/review_sheet.py resolve review/review-r1.md G-1 --status declined --note "読み手の指定どおりの量なので据え置き"
+python3 scripts/review_sheet.py resolve review/review-r1.md S5-1 --status question --note "表を残すか図にするか。図なら数値は注へ"
 ```
 
 Each call does four things:
@@ -142,7 +142,7 @@ Workers in parallel report `(id, status, note, where)` back; only the conductor 
 ## 6. Next round
 
 ```bash
-review_sheet.py new output/summary.pptx output/report.docx --carry review/review-r1.md --out review/review-r2.md
+python3 scripts/review_sheet.py new output/summary.pptx output/report.docx --carry review/review-r1.md --out review/review-r2.md
 ```
 
 The new sheet is built from the rebuilt artifacts (new excerpts, new hashes) and carries every
