@@ -63,7 +63,7 @@ python3 scripts/review_server.py OUT --addr <addr> --port <port>     # or any st
 | `.md` | HTML page, local images embedded | `pandoc` (without it, the text in a page) |
 | `.docx` `.odt` `.rtf` | HTML page, images kept | `pandoc` (without it, a PDF via LibreOffice) |
 | `.pptx` `.ppt` `.odp` | One page, an image per slide, `#pN` anchors, the PDF beside it | LibreOffice and `pdftoppm` |
-| `.drawio` | Page drawn by the draw.io viewer, every page of the file | The **viewing** browser must reach `viewer.diagrams.net` |
+| `.drawio` | An SVG per page of the file, linkable as `#pN` | The draw.io desktop CLI (`drawio`). Without it, drawn by the online viewer in the **viewing** browser |
 | Directory with `index.html` | Copied whole (a built site, a pptx-build preview folder) | |
 | `.pdf`, images, `.html`, anything else | Copied; the link opens the file | |
 | `--link LABEL::URL` | A row in the index for what is already viewable elsewhere | |
@@ -78,10 +78,13 @@ python3 scripts/review_server.py OUT --addr <addr> --port <port>     # or any st
 - **Exit 1 means something is missing from the page.** Each input it could not convert is named on
   stderr with the reason (a missing converter, a file that is not what its extension says). The
   index is written without it. Tell the user which one and why; never present the page as complete.
-- A draw.io diagram is drawn in the reader's browser by a script from `viewer.diagrams.net`. On a
-  network that blocks it the diagram area stays empty and the page says so. Then export the
-  diagram from draw.io as SVG or PNG and pass that file, or point `--drawio-viewer` at a copy of
-  the viewer the reader can reach.
+- **draw.io.** With the draw.io desktop CLI on this machine (`drawio`; it is run under `xvfb-run`
+  where there is no display), every page of the file becomes an SVG and the reader's browser
+  fetches nothing. Without it, or when a page fails to export, the diagram is drawn in the
+  reader's browser by a script from `viewer.diagrams.net`, and the index row says
+  "needs the online viewer": on a network that blocks it the area stays empty. `--drawio svg`
+  refuses that fallback (exit 1), `--drawio viewer` forces it, `--drawio-viewer URL` points at
+  another copy of the viewer.
 - Served with `review_server.py`, every converted page and the index itself take comments. A slide
   is the item `pN`, an index row is its slug, so comments survive a rebuild.
 - `OUT` holds copies of the inputs and `OUT/.hub.json` holds their paths on this machine.

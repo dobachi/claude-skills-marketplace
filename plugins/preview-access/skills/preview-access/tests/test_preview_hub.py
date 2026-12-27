@@ -19,6 +19,7 @@ SITE = os.path.join(HERE, "fixtures", "site")
 PANDOC = shutil.which("pandoc")
 OFFICE = shutil.which("soffice") or shutil.which("libreoffice")
 PDFTOPPM = shutil.which("pdftoppm")
+DRAWIO = shutil.which("drawio") or shutil.which("draw.io")
 
 
 def fx(name):
@@ -73,7 +74,7 @@ class Hub(unittest.TestCase):
         self.assertIn("../index.html", self.read("memo-md/index.html"), "every page links back to the index")
 
     def test_drawio_page_carries_the_diagram_escaped(self):
-        self.assertEqual(self.hub(fx("arch.drawio"), "--drawio-viewer", "https://v.example/viewer.js").returncode, 0)
+        self.assertEqual(self.hub(fx("arch.drawio"), "--drawio", "viewer", "--drawio-viewer", "https://v.example/viewer.js").returncode, 0)
         page = self.read("arch-drawio/index.html")
         self.assertIn('<script src="https://v.example/viewer.js">', page)
         self.assertIn("2 page(s)", page)
@@ -143,6 +144,28 @@ class Hub(unittest.TestCase):
         self.assertNotIn('id="p3"', page)
         for f in ("img/s-001.jpg", "img/s-002.jpg", "deck.pdf"):
             self.assertTrue(os.path.getsize(os.path.join(self.out, "deck-pptx", f)) > 0, f)
+
+    @unittest.skipUnless(DRAWIO, "draw.io desktop CLI not installed")
+    def test_drawio_cli_writes_one_svg_per_page_and_no_online_script(self):
+        r = self.hub(fx("arch.drawio"), "--drawio", "svg")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        page = self.read("arch-drawio/index.html")
+        self.assertNotIn("<script", page, "an exported diagram must not depend on the network")
+        for n, name in ((1, "全体"), (2, "詳細")):
+            self.assertIn('id="p%d"' % n, page)
+            self.assertIn(name, page)
+            with open(os.path.join(self.out, "arch-drawio", "page-%d.svg" % n), encoding="utf-8") as f:
+                self.assertIn("<svg", f.read(500))
+        self.assertNotIn("online viewer", self.entries()[0]["note"])
+
+    def test_drawio_svg_mode_without_cli_is_reported_and_auto_falls_back(self):
+        r = self.hub(fx("arch.drawio"), "--drawio", "svg", path="")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("drawio", r.stderr)
+        r = self.hub(fx("arch.drawio"), path="")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("data-mxgraph=", self.read("arch-drawio/index.html"))
+        self.assertIn("online viewer", self.entries()[0]["note"])
 
     # defect
     def test_unconvertible_input_exits_1_and_stays_out(self):

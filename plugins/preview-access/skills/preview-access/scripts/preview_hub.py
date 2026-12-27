@@ -20,7 +20,8 @@ What it does:
   .md .markdown                   HTML page                                 pandoc (else plain text in a page)
   .docx .odt .rtf                 HTML page, images kept                    pandoc (else PDF via LibreOffice)
   .pptx .ppt .odp                 one page, a JPEG per slide, #pN anchors   LibreOffice + pdftoppm (PDF only without pdftoppm)
-  .drawio .dio                    page with the draw.io viewer, all pages   the VIEWING browser must reach the viewer script
+  .drawio .dio                    an SVG per page of the file               the draw.io desktop CLI (drawio; xvfb-run where there is no display)
+                                  else a page drawn by the draw.io viewer   then the VIEWING browser must reach the viewer script
   .html .htm                      copied as is (relative assets are not)    -
   directory with index.html       copied whole                              -
   .pdf, images, anything else     copied; the link opens the file           -
@@ -52,6 +53,7 @@ ul.hub a.t{font-weight:600;font-size:1.05rem;text-decoration:none;overflow-wrap:
 .sub{color:var(--mut);font-size:.8125rem;display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:2px;overflow-wrap:anywhere}
 .k{font-size:.75rem;border:1px solid var(--line);border-radius:4px;padding:0 6px;margin-right:8px;color:var(--mut);vertical-align:2px;white-space:nowrap}
 .slide{margin:0 0 20px}.slide img{width:100%;height:auto;border:1px solid var(--line);display:block}
+.slide img.dg{width:auto;max-width:100%;background:#fff}
 .slide h2{font-size:.875rem;color:var(--mut);font-weight:400;margin:0 0 4px}
 .note{color:var(--mut);font-size:.875rem}pre.raw{white-space:pre-wrap;overflow-wrap:anywhere}
 .mxgraph{max-width:100%;border:1px solid var(--line);background:#fff}
@@ -170,24 +172,68 @@ def conv_slides(src, out, title):
     return "index.html", f"{len(shots)} slides"
 
 
-def conv_diagram(src, out, title, viewer):
+def drawio_cli():
+    exe = shutil.which("drawio") or shutil.which("draw.io")
+    if not exe:
+        return None
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        xvfb = shutil.which("xvfb-run")  # the desktop app needs a display even to export
+        if xvfb:
+            return [xvfb, "-a", exe]
+    return [exe]
+
+
+def diagram_svgs(cli, src, out, names):
+    """Export every page with the draw.io desktop CLI. Returns the pages written, as (n, name, file)."""
+    done = []
+    for n, name in enumerate(names, 1):
+        f = "page-%d.svg" % n
+        try:
+            run([*cli, "-x", "-f", "svg", "-p", str(n), "-o", os.path.join(out, f), src], timeout=120)
+        except Skip:
+            continue
+        if os.path.isfile(os.path.join(out, f)) and os.path.getsize(os.path.join(out, f)):
+            done.append((n, name, f))
+    return done
+
+
+def conv_diagram(src, out, title, viewer, mode):
     with open(src, encoding="utf-8", errors="replace") as f:
         xml = f.read()
     if "<mxfile" not in xml and "<mxGraphModel" not in xml:
         raise Skip("not a draw.io file (no <mxfile> or <mxGraphModel>)")
-    pages = max(1, len(re.findall(r"<diagram\b", xml)))
+    names = [html.unescape(m) for m in re.findall(r'<diagram\b[^>]*?\bname="([^"]*)"', xml)]
+    names += ["" for _ in range(len(re.findall(r"<diagram\b", xml)) - len(names))]
+    names = names or [""]
+    shutil.copyfile(src, os.path.join(out, "source.drawio"))
+    head = (f"<h1>{html.escape(title)}</h1>"
+            f'<p class="meta">{len(names)} page(s) &middot; <a href="source.drawio" download>.drawio</a></p>')
+    cli = drawio_cli() if mode != "viewer" else None
+    if mode == "svg" and not cli:
+        raise Skip("the draw.io desktop CLI (drawio) is not installed")
+    svgs = diagram_svgs(cli, src, out, names) if cli else []
+    if mode == "svg" and len(svgs) < len(names):
+        raise Skip(f"draw.io exported {len(svgs)} of {len(names)} page(s)")
+    if len(svgs) == len(names):  # every page as a file: nothing is fetched when the page is read
+        body = [head]
+        for n, name, f in svgs:
+            label = name or "page %d" % n
+            body.append(f'<section class="slide" id="p{n}" data-cid="p{n}" data-clabel="{html.escape(label, quote=True)}">'
+                        f'<h2><a href="#p{n}">{html.escape(label)}</a> &middot; <a href="{f}">SVG</a></h2>'
+                        f'<img class="dg" src="{f}" alt="{html.escape(label, quote=True)}"></section>')
+        write(os.path.join(out, "index.html"), page(title, "\n".join(body)))
+        return "index.html", f"{len(names)} page(s)"
+    for _, _, f in svgs:  # a partial export would show a diagram with pages missing: draw all of it online
+        os.remove(os.path.join(out, f))
     cfg = {"highlight": "#1f5fbf", "nav": True, "resize": True, "lightbox": False,
            "toolbar": "pages zoom layers lightbox", "xml": xml}
-    shutil.copyfile(src, os.path.join(out, "source.drawio"))
-    body = (f"<h1>{html.escape(title)}</h1>"
-            f'<p class="meta">{pages} page(s) &middot; <a href="source.drawio" download>.drawio</a></p>'
-            f'<div class="mxgraph" data-mxgraph="{html.escape(json.dumps(cfg), quote=True)}"></div>'
+    body = (head + f'<div class="mxgraph" data-mxgraph="{html.escape(json.dumps(cfg), quote=True)}"></div>'
             f'<noscript><p class="note">The diagram is drawn by a script.</p></noscript>'
             f'<p class="note">Drawn by the draw.io viewer loaded from {html.escape(viewer)}. '
             f'If the area above stays empty, this browser cannot reach it.</p>'
             f'<script src="{html.escape(viewer, quote=True)}"></script>')
     write(os.path.join(out, "index.html"), page(title, body))
-    return "index.html", f"{pages} page(s), needs the online viewer"
+    return "index.html", f"{len(names)} page(s), needs the online viewer"
 
 
 def kind_of(src):
@@ -200,7 +246,7 @@ def kind_of(src):
     return KIND.get(ext) or ("image" if ext in IMAGES else "file")
 
 
-def convert(src, out, title, viewer):
+def convert(src, out, title, viewer, mode="auto"):
     """Fill the empty directory `out`; return (file to link inside it, note)."""
     k = kind_of(src)
     if k == "site":
@@ -215,7 +261,7 @@ def convert(src, out, title, viewer):
     if k == "slides":
         return conv_slides(src, out, title)
     if k == "diagram":
-        return conv_diagram(src, out, title, viewer)
+        return conv_diagram(src, out, title, viewer, mode)
     name = "index.html" if k == "html" else re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(src)).lstrip(".") or "file"
     shutil.copyfile(src, os.path.join(out, name))
     return name, ""
@@ -276,6 +322,8 @@ def main(argv=None):
     ap.add_argument("--title")
     ap.add_argument("--base-url", help="prefix for the printed links, e.g. http://100.64.0.5:8790")
     ap.add_argument("--drawio-viewer", default=VIEWER, help="URL of the draw.io viewer script")
+    ap.add_argument("--drawio", choices=("auto", "svg", "viewer"), default="auto",
+                    help="auto: SVG when the drawio CLI is installed, else the online viewer")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args(argv)
 
@@ -325,7 +373,7 @@ def main(argv=None):
             or os.path.basename(src.rstrip("/"))
         tmp = tempfile.mkdtemp(prefix=".build-", dir=out)
         try:
-            name, note = convert(src, tmp, title, a.drawio_viewer)
+            name, note = convert(src, tmp, title, a.drawio_viewer, a.drawio)
         except (Skip, OSError) as e:
             shutil.rmtree(tmp, ignore_errors=True)
             failed.append((src, str(e)))
