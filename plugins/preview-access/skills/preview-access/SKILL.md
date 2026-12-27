@@ -137,7 +137,7 @@ curl -s -X POST http://<addr>:<port>/_review/api/comments -H 'Content-Type: appl
 | What the reviewer gets | Detail |
 |---|---|
 | A 💬 on every item | Headings, paragraphs, list items, `dt`/`dd`, quotes, code blocks, table rows, images, figures, captions. A heading that opens a block with an `id` speaks for the whole block |
-| A side panel | Tabs *here* (the item and everything under it) / *open* / *all*; the floating button opens on *open*, a 💬 on *here*; selected text becomes the quote; Ctrl+Enter sends; **Esc closes** (in a reply, Esc cancels the reply first) |
+| A side panel | Tabs *here* (the item and everything under it) / *open* / *all*; the floating button opens on *open*, a 💬 on *here*; selected text becomes the quote; Ctrl+Enter sends; **Esc closes** (in a reply, Esc cancels the reply first). On screens 900px and wider the open panel pushes the page aside instead of covering it; drag its left edge to resize (kept per browser). Narrower screens keep the overlay |
 | Threads | *Reply* under each comment writes into that comment's thread; replies are listed under it and resolved with it |
 | History | Resolve and reopen are new lines, never edits: the store is append-only, and each comment shows its add → resolve → reopen trail |
 | Export | Markdown grouped by item, for a reviewer who cannot reach the server (the page then keeps comments in the browser and says so) |

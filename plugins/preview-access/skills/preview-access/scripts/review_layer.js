@@ -10,12 +10,14 @@
     fab: 'コメント', title: 'コメント', export: 'Markdown で書き出す', close: '閉じる', here: 'この箇所', open: '未解決', all: 'すべて',
     hint: '項目の 💬 を押すか、ページ全体へのコメントを書く', ph: 'コメント（Ctrl+Enter で送信、Esc で閉じる）', name: '名前（任意）', send: '送信',
     resolve: '解決', reopen: '未解決に戻す', reply: '返事', replyTo: '↳ 返事: ', cancel: '取り消す', anon: '名前なし', none: 'コメントはまだ無い。', page: 'ページ全体', item: 'この項目にコメント',
+    grip: 'コメント欄の幅を変える（ドラッグ、または左右キー。ダブルクリックで戻す）',
     offline: 'コメント用のサーバーにつながっていない。コメントはこのブラウザの中だけに保存される。「Markdown で書き出す」で渡してほしい。',
     h: { add: '記入', resolve: '解決', reopen: '未解決に戻す' }, mdTitle: 'へのコメント', res: '[解決] '
   } : {
     fab: 'Comments', title: 'Comments', export: 'Export Markdown', close: 'Close', here: 'Here', open: 'Open', all: 'All',
     hint: 'Press 💬 on an item, or write about the whole page', ph: 'Comment (Ctrl+Enter to send, Esc to close)', name: 'Name (optional)', send: 'Send',
     resolve: 'Resolve', reopen: 'Reopen', reply: 'Reply', replyTo: '↳ Reply to: ', cancel: 'Cancel', anon: 'anonymous', none: 'No comments yet.', page: 'Whole page', item: 'Comment on this item',
+    grip: 'Resize the comment panel (drag or arrow keys; double-click to reset)',
     offline: 'Not connected to the comment server. Comments stay in this browser only; use Export to hand them over.',
     h: { add: 'added', resolve: 'resolved', reopen: 'reopened' }, mdTitle: ' — comments', res: '[resolved] '
   };
@@ -62,13 +64,65 @@
   // ---- panel
   const wrap = document.createElement('div');
   wrap.innerHTML = `<button id="rv-fab" type="button">💬 ${T.fab} <span id="rv-n">0</span></button>
-<aside id="rv-panel" aria-label="${T.title}"><div class="rv-h"><b>${T.title}</b><button class="rv-btn rv-2" id="rv-exp" type="button">${T.export}</button><button class="rv-x" id="rv-close" type="button" aria-label="${T.close}">×</button></div>
+<aside id="rv-panel" aria-label="${T.title}"><div id="rv-grip" role="separator" aria-orientation="vertical" tabindex="0" title="${T.grip}" aria-label="${T.grip}"></div><div class="rv-h"><b>${T.title}</b><button class="rv-btn rv-2" id="rv-exp" type="button">${T.export}</button><button class="rv-x" id="rv-close" type="button" aria-label="${T.close}">×</button></div>
 <div class="rv-b"><div id="rv-warn"></div><div class="rv-tabs"><button data-t="here" class="rv-sel" type="button">${T.here}</button><button data-t="open" type="button">${T.open}</button><button data-t="all" type="button">${T.all}</button></div>
 <div class="rv-form"><div class="rv-lab"><span id="rv-lab">${T.hint}</span> <a id="rv-cancel" hidden>${T.cancel}</a></div><div class="rv-q" id="rv-q" hidden></div>
 <textarea id="rv-text" placeholder="${T.ph}"></textarea><div class="rv-row"><input id="rv-author" placeholder="${T.name}"><span class="rv-sp"></span><button class="rv-btn" id="rv-send" type="button">${T.send}</button></div></div>
 <div id="rv-list"></div></div></aside>`;
   document.body.append(...wrap.children);
   const $ = s => document.querySelector(s);
+
+  // ---- layout: on wide screens the open panel pushes the page (CSS); here we keep the reader's place while it reflows
+  const root = document.documentElement;
+  const topInset = () => { const h = $('#quarto-header'); return h && getComputedStyle(h).position === 'fixed' ? Math.max(0, h.getBoundingClientRect().bottom) : 0; };
+  const onScreen = el => { const r = el.getBoundingClientRect(); return r.bottom > topInset() && r.top < innerHeight; };
+  let holding = 0;
+  const fit = () => { // the panel's width is known at once, the page's padding only after its transition
+    const open = $('#rv-panel').classList.contains('rv-open');
+    root.classList.toggle('rv-tight', open && innerWidth >= 900 && root.clientWidth - $('#rv-panel').offsetWidth < 700);
+  };
+  addEventListener('resize', fit);
+  // apply a change that reflows the page, holding "keep" (or the first item in view) where it is on screen
+  function reflow(change, keep) {
+    const a = keep && onScreen(keep) ? keep : items.find(x => { const t = x.getBoundingClientRect().top; return t >= topInset() && t < innerHeight; });
+    const y = a ? a.getBoundingClientRect().top : 0, run = ++holding, t0 = performance.now();
+    change(); fit();
+    const step = now => {
+      if (run !== holding) return;
+      if (a) { const d = a.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy({ top: d, behavior: 'instant' }); }
+      if (now - t0 < 320) { requestAnimationFrame(step); return; }
+      if (keep && $('#rv-panel').classList.contains('rv-open') && !onScreen(keep)) keep.scrollIntoView({ block: 'center', behavior: 'instant' });
+      dispatchEvent(new Event('resize')); // let the page's own scripts lay out for the new width
+    };
+    requestAnimationFrame(step);
+  }
+  function setOpen(on, keep) {
+    const p = $('#rv-panel');
+    const change = () => { p.classList.toggle('rv-open', on); root.classList.toggle('rv-push', on); };
+    if (p.classList.contains('rv-open') !== on) reflow(change, keep);
+    else if (on && keep && !onScreen(keep)) keep.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }
+  const panelWidth = () => $('#rv-panel').getBoundingClientRect().width;
+  const setWidth = w => { w = Math.round(Math.max(280, Math.min(w, innerWidth * 0.6))); root.style.setProperty('--rv-w', w + 'px'); return w; };
+  const saveWidth = w => localStorage.setItem('rv-width', w);
+  function initGrip() {
+    const g = $('#rv-grip'), saved = parseInt(localStorage.getItem('rv-width'), 10);
+    if (saved) root.style.setProperty('--rv-w', saved + 'px'); // CSS clamps it to this window
+    root.classList.add('rv-host');
+    g.addEventListener('pointerdown', e => {
+      if (e.button) return; e.preventDefault(); g.setPointerCapture(e.pointerId); root.classList.add('rv-drag');
+      const off = root.clientWidth - e.clientX - panelWidth(); let w = 0;
+      const move = ev => reflow(() => { w = setWidth(root.clientWidth - ev.clientX - off); }, cur);
+      const up = () => { root.classList.remove('rv-drag'); g.removeEventListener('pointermove', move); g.removeEventListener('lostpointercapture', up); if (w) saveWidth(w); };
+      g.addEventListener('pointermove', move); g.addEventListener('lostpointercapture', up);
+    });
+    g.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0; if (!d) return;
+      e.preventDefault(); reflow(() => saveWidth(setWidth(panelWidth() + d)), cur);
+    });
+    g.addEventListener('dblclick', () => reflow(() => { root.style.removeProperty('--rv-w'); localStorage.removeItem('rv-width'); }, cur));
+  }
+  initGrip();
 
   async function load() {
     try { const r = await fetch(API + '?page=' + encodeURIComponent(PAGE), { cache: 'no-store' }); if (!r.ok) throw 0; CM = await r.json(); online = true; }
@@ -94,7 +148,7 @@
   }
   function go(id, gid) {
     const el = byId[id];
-    if (el) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } el.scrollIntoView({ block: 'center' }); }
+    if (el) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } el.scrollIntoView({ block: 'center', behavior: 'instant' }); }
     select(el || null, '');
     // the comment that was clicked: bring it into view in the list and mark it, so it is found among the others on that item
     const c = gid && $('#rv-list').querySelector('.rv-c[data-id="' + CSS.escape(gid) + '"]');
@@ -105,7 +159,7 @@
     cur = el; replyTo = null; $('#rv-cancel').hidden = true; if (el && el.classList) el.classList.add('rv-on');
     $('#rv-lab').textContent = '→ ' + (el || GLOBAL).dataset.clabel; $('#rv-q').hidden = !q; $('#rv-q').textContent = q || '';
     tab = t || 'here'; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.classList.toggle('rv-sel', b.dataset.t === tab));
-    $('#rv-panel').classList.add('rv-open'); render(); setTimeout(() => $('#rv-text').focus(), 50);
+    setOpen(true, el); render(); setTimeout(() => $('#rv-text').focus(), 50);
   }
   // reply mode: the form writes into that comment's thread until it is sent or cancelled
   function startReply(id) {
@@ -114,7 +168,7 @@
     $('#rv-cancel').hidden = false; $('#rv-q').hidden = true; render(); $('#rv-text').focus();
   }
   function cancelReply() { replyTo = null; $('#rv-cancel').hidden = true; $('#rv-lab').textContent = '→ ' + (cur || GLOBAL).dataset.clabel; render(); }
-  function close() { replyTo = null; $('#rv-cancel').hidden = true; $('#rv-panel').classList.remove('rv-open'); document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on')); cur = null; render(); }
+  function close() { replyTo = null; $('#rv-cancel').hidden = true; setOpen(false, cur); document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on')); cur = null; render(); }
   const saveLocal = () => localStorage.setItem('rv-local:' + PAGE, JSON.stringify(CM));
   async function send() {
     const text = $('#rv-text').value.trim(); if (!text) return; const t = cur || GLOBAL; const author = $('#rv-author').value.trim();

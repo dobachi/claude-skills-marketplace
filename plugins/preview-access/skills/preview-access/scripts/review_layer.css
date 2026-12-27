@@ -24,6 +24,26 @@
 #rv-panel .rv-warn{font-size:12px;background:#fff4e5;color:#8a4b00;padding:6px 8px;border-radius:6px;margin-bottom:8px}
 #rv-panel .rv-empty{color:#5f6672;font-size:12.5px}
 @media print{.rv-i,#rv-fab,#rv-panel{display:none}}
+/* wide screens: the open panel pushes the page aside instead of covering it; --rv-w is the width the reader dragged to.
+   Narrower screens keep the overlay, as pushing would leave no room. */
+#rv-grip{display:none}
+@media screen and (min-width:900px){
+  #rv-panel{width:clamp(280px,var(--rv-w,420px),60vw)}
+  html.rv-host{transition:padding-right .25s ease}
+  html.rv-push{box-sizing:border-box;padding-right:clamp(280px,var(--rv-w,420px),60vw)!important}
+  html.rv-push .fixed-top{right:clamp(280px,var(--rv-w,420px),60vw)!important} /* e.g. Quarto's fixed navbar */
+  #rv-grip{display:block;position:absolute;top:0;bottom:0;left:-4px;width:9px;cursor:col-resize;touch-action:none;z-index:1}
+  #rv-grip:hover,#rv-grip:focus-visible,html.rv-drag #rv-grip{background:linear-gradient(90deg,transparent 3px,#1757ac 3px,#1757ac 6px,transparent 6px);outline:0}
+  html.rv-drag,html.rv-drag *{cursor:col-resize!important;user-select:none!important}
+  html.rv-drag{transition:none}
+  /* little room left beside the panel (JS sets rv-tight): layouts keyed to the window width would run under the panel.
+     Quarto's grid becomes one column without its side bars, and the pptx-build preview's header bar wraps. */
+  html.rv-tight .page-columns{display:block!important}
+  html.rv-tight #quarto-content>*{padding-left:1.25em;padding-right:1.25em;overflow-wrap:anywhere}
+  html.rv-tight #quarto-sidebar,html.rv-tight #quarto-margin-sidebar,html.rv-tight .quarto-sidebar-toggle{display:none!important}
+  html.rv-tight header .bar{flex-wrap:wrap}html.rv-tight header .bar .meta{flex-basis:100%}
+}
+@media(prefers-reduced-motion:reduce){html.rv-host,#rv-panel{transition:none}}
 
 .rv-c.rv-hit{outline:2px solid #f59e0b;outline-offset:2px;background:#fffbeb;transition:background .3s}
 #rv-panel .rv-r{margin:6px 0 0 14px;padding:4px 0 2px 10px;border-left:2px solid #dbe4f0}

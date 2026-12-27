@@ -66,6 +66,15 @@ class Server(unittest.TestCase):
             self.assertEqual(st, 200)
             self.assertGreater(len(b), 500)
 
+    def test_open_panel_pushes_the_page_only_on_wide_screens(self):
+        css = req(self.base, "/_review/layer.css")[2].decode()
+        js = req(self.base, "/_review/layer.js")[2].decode()
+        wide = css[css.index("@media screen and (min-width:900px)"):]
+        self.assertIn("html.rv-push{", wide)
+        self.assertNotIn("html.rv-push{", css[:css.index("@media screen and (min-width:900px)")])
+        self.assertIn("var(--rv-w,420px)", wide)
+        self.assertIn("'rv-push'", js)
+
     def test_dir_without_slash_redirects(self):
         st, _, _ = req(self.base, "/docs/plain.html")
         self.assertEqual(st, 200)
