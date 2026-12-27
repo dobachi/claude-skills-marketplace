@@ -2,17 +2,17 @@
 name: preview-access
 description: >-
   Puts the current work in front of a user who may not be at this machine. Works out from the
-  project and the conversation what "the thing to look at" is (a preview server, a built site,
-  a dev server, a PDF, a release, a PR, a published page), finds or starts it the way THIS
-  project does it, proves it is reachable from another device, and hands over direct links to
-  what changed, labelled. Not tied to any one tool. Use when the user says "preview", "show me",
-  "restart the preview", "give me the URL again", "I am on another PC / my phone",
-  "where can I see this", 「プレビュー」「プレビュー再起動」「URL を示して」「再度 URL」
-  「他の PC から見たい」「どこで見られる？」, and proactively at the end of any change the user
-  will want to look at. For a slide deck, points to pptx-build's browser preview.
+  project and the conversation what to look at (a preview server, a built site,
+  a dev server, a file, a release, a PR), finds or starts it the way THIS project does it, proves
+  it is reachable from another device, and hands over direct, labelled links to what changed.
+  For several previews at once, or files a browser cannot open (.pptx, .docx, Markdown, draw.io),
+  preview_hub.py builds one folder with an index page linking to all of them. Use when the user says "preview", "show me",
+  "give me the URL again", "I am on another PC / my phone",
+  「プレビュー」「プレビュー再起動」「再度 URL」「他の PC から見たい」「プレビューをまとめて」
+  「一覧ページ」, and proactively at the end of any change the user will want to look at.
   For review comments, serves a static site with a 💬 on every item, an append-only history and a
-  watcher (review_server.py). Hands off launching and driving an app for verification to run, and
-  build failures to auto-build.
+  watcher (review_server.py). Hands off driving an app for verification to run, build failures
+  to auto-build, and a pptx-build deck's richer preview to pptx-build.
 ---
 
 > **Language:** Respond in the user's language. If unclear, default to the language of the user's message.
@@ -40,9 +40,59 @@ Do not assume a tool. Decide from the project and the conversation, in this orde
 |---|---|
 | Site or book built to static files | The output directory, served over HTTP |
 | App with a dev server | The dev server |
-| A single file (PDF, image, deck) | The file, sent or served. A path on this machine is useless on another one |
+| A single file a browser opens (PDF, image, HTML) | The file, served. A path on this machine is useless on another one |
+| A file a browser cannot open (`.docx`, `.pptx`, `.md`, `.drawio`) | Its converted page from `preview_hub.py`, below. Not a download |
+| Several of the above at once | One folder with an index page, from `preview_hub.py`, below |
 | Something already published | Its real URL (release, PR, deployed page, artifact) |
 | Nothing viewable (a library, a refactor) | Say so. Point at the diff or the test output instead |
+
+## Several previews, or files a browser cannot open
+
+When more than one thing is worth looking at (a deck, the report it summarises, the architecture
+diagram), or the thing is a `.docx`, `.pptx`, `.md` or `.drawio`, build **one folder with an index
+page** and hand over one address. Do not start a server per file.
+
+```bash
+python3 scripts/preview_hub.py OUT "設計書::docs/design.docx" slides/deck.pptx notes.md arch.drawio \
+    --link "PR 12::https://github.com/org/repo/pull/12" --title "レビュー用" --base-url http://<addr>:<port>
+python3 scripts/review_server.py OUT --addr <addr> --port <port>     # or any static server
+```
+
+| Input | Becomes | Needs |
+|---|---|---|
+| `.md` | HTML page, local images embedded | `pandoc` (without it, the text in a page) |
+| `.docx` `.odt` `.rtf` | HTML page, images kept | `pandoc` (without it, a PDF via LibreOffice) |
+| `.pptx` `.ppt` `.odp` | One page, an image per slide, `#pN` anchors, the PDF beside it | LibreOffice and `pdftoppm` |
+| `.drawio` | Page drawn by the draw.io viewer, every page of the file | The **viewing** browser must reach `viewer.diagrams.net` |
+| Directory with `index.html` | Copied whole (a built site, a pptx-build preview folder) | |
+| `.pdf`, images, `.html`, anything else | Copied; the link opens the file | |
+| `--link LABEL::URL` | A row in the index for what is already viewable elsewhere | |
+
+- `LABEL::PATH` names an entry the way the user names it. Without a label, a Markdown file uses its
+  first heading, anything else its file name.
+- **Run it again to add or refresh.** The same source path keeps its entry and its link, so an open
+  tab survives a rebuild. Entries not named in the run stay. `--remove SLUG` drops one,
+  `--list` prints what the folder holds without building.
+- It prints one line per entry (`slug  kind  title  link`). With `--base-url` those are the links
+  to hand over: fetch the index and each changed entry first (*Prove*, below).
+- **Exit 1 means something is missing from the page.** Each input it could not convert is named on
+  stderr with the reason (a missing converter, a file that is not what its extension says). The
+  index is written without it. Tell the user which one and why; never present the page as complete.
+- A draw.io diagram is drawn in the reader's browser by a script from `viewer.diagrams.net`. On a
+  network that blocks it the diagram area stays empty and the page says so. Then export the
+  diagram from draw.io as SVG or PNG and pass that file, or point `--drawio-viewer` at a copy of
+  the viewer the reader can reach.
+- Served with `review_server.py`, every converted page and the index itself take comments. A slide
+  is the item `pN`, an index row is its slug, so comments survive a rebuild.
+- `OUT` holds copies of the inputs and `OUT/.hub.json` holds their paths on this machine.
+  `review_server.py` never serves a dot-path; a plain static server does. To publish the folder
+  (a Claude Artifact, an upload), leave `.hub.json` out and ask first, as in *Reach*.
+
+## A deck made with pptx-build
+
+A deck built from a pptx-build spec gets pptx-build's own preview, which adds speaker notes and a
+review bar per slide. Any other `.pptx` goes through `preview_hub.py` above. To list a pptx-build
+preview next to other things, build it into a folder and pass that folder to `preview_hub.py`.
 
 **A slide deck (`.pptx`).** Do not hand over the `.pptx` to download. Turn it into a browser
 preview with pptx-build's `assets/preview_web.sh DECK.pptx [-s deck.yaml] -o OUT`: one page that
@@ -106,7 +156,7 @@ Rules for this mode:
   GET API), never as a new comment on an item you pick: positional ids shift, and a guessed target
   puts the answer under the wrong item.
 - Restarting the server keeps the comments: they live in the store, not in memory.
-- Slide decks keep pptx-build's own per-slide comments (`preview_web.sh --comments`).
+- Decks built with pptx-build keep its own per-slide comments (`preview_web.sh --comments`).
 
 If two answers are plausible and they differ in cost (a rebuild of several minutes versus a link
 that already exists), give the cheap one first and offer the other.
@@ -204,6 +254,9 @@ Start a server so that it outlives the command that launched it (background exec
 | A new port on every restart | Bookmarks and open tabs on the other device break | Same address, same port |
 | Restarting a live-reload server that keeps going stale | Same failure, a minute later | Plain build, static server |
 | Binding to `0.0.0.0` by default | Unpublished work exposed to the whole network | Bind to the one address the user needs |
+| One server and one port per file | The user juggles five addresses, some stale | One folder, one index page (`preview_hub.py`) |
+| Handing over a `.docx` or `.drawio` to download | A phone has nothing to open it with | Convert it; link the page |
+| Reporting the index as done after exit 1 | The row the user wanted is silently absent | Name what was not built and why |
 | Rebuilding when asked only for the URL | Minutes of waiting for an answer that was one line | Check it is up, answer |
 
 ## Hand-offs
