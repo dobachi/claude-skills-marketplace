@@ -518,6 +518,8 @@ split the table or move the detail to an appendix — a slide is not a spreadshe
       values: [1200, 1200, 1200]
   legend: true           # optional; default = only when there is >1 series
   gridlines: false       # optional; default off (value axis)
+  x_title: "距離（km）"   # optional; axis titles with the unit. x = category axis (vertical in `bar`),
+  y_title: "時間（分）"    #   y = value axis. Not for pie/doughnut
   data_labels: false     # optional
   source: "出典: 社内試算 2026-07"
 ```

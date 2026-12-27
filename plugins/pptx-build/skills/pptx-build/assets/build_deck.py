@@ -3533,6 +3533,22 @@ def _render_chart(slide, theme, g, s, i):
             ca = chart.category_axis
             ca.format.line.color.rgb = RGBColor.from_string(theme["color"]["muted"])
             ca.has_major_gridlines = False
+            # negative values: keep category labels at the bottom, not on the zero line
+            if any((v or 0) < 0 for ser in plot.series for v in ser.values):
+                from pptx.enum.chart import XL_TICK_LABEL_POSITION
+                ca.tick_label_position = XL_TICK_LABEL_POSITION.LOW
+            # axis titles: what each axis measures, with its unit ("距離（km）")
+            for axis, key in ((ca, "x_title"), (va, "y_title")):
+                text = s.get(key)
+                if not text:
+                    continue
+                axis.has_title = True
+                tf = axis.axis_title.text_frame
+                tf.text = str(text)
+                run = tf.paragraphs[0].runs[0]
+                run.font.size = Pt(sz["chart_label"])
+                run.font.bold = False
+                run.font.color.rgb = RGBColor.from_string(theme["color"]["ink"])
         except Exception:
             pass
     if s.get("data_labels"):
