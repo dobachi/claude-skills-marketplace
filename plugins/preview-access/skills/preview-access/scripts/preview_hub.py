@@ -5,6 +5,7 @@ Usage:
   preview_hub.py OUT [INPUT ...] [--link LABEL::URL ...] [--title TEXT] [--base-url URL]
   preview_hub.py OUT --remove SLUG [--remove SLUG ...]
   preview_hub.py OUT --list
+  preview_hub.py OUT INPUT [...] --watch       build, then rebuild an entry each time its source is saved
 
   INPUT is a path, or LABEL::PATH to name the entry the way the user names it.
 
@@ -20,6 +21,11 @@ What it does:
   .md .markdown                   HTML page                                 pandoc (else plain text in a page)
   .docx .odt .rtf                 HTML page, images kept                    pandoc (else PDF via LibreOffice)
   .pptx .ppt .odp                 one page, a JPEG per slide, #pN anchors   LibreOffice + pdftoppm (PDF only without pdftoppm)
+  .xlsx .xlsm                     a page that looks like the spreadsheet    - (formulas saved without results, charts and conditional formatting:
+                                                                            Excel on the Windows side of WSL; formulas also LibreOffice Calc)
+                                  (sheet tabs, formula bar, every cell commentable, changed cells marked)
+  .xls .xlsb .ods                 the same                                  Excel as above, or LibreOffice Calc
+  .csv .tsv                       the same, one sheet                       -
   .drawio .dio                    an SVG per page of the file               the draw.io desktop CLI (drawio; xvfb-run where there is no display)
                                   else a page drawn by the draw.io viewer   then the VIEWING browser must reach the viewer script
   .html .htm                      copied as is (relative assets are not)    -
@@ -35,10 +41,16 @@ Standard library only.
 """
 import argparse, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, time
 
+import xlsx_page
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+POWERSHELL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 MANIFEST = ".hub.json"
+CELLS = ".cells.json"  # beside a spreadsheet page: its values, to find what the next build changes
 VIEWER = "https://viewer.diagrams.net/js/viewer-static.min.js"
 KIND = {".md": "markdown", ".markdown": "markdown", ".docx": "word", ".odt": "word", ".rtf": "word",
         ".pptx": "slides", ".ppt": "slides", ".odp": "slides", ".drawio": "diagram", ".dio": "diagram",
+        ".xlsx": "sheet", ".xlsm": "sheet", ".xls": "sheet", ".xlsb": "sheet", ".ods": "sheet", ".csv": "sheet", ".tsv": "sheet",
         ".html": "html", ".htm": "html", ".pdf": "pdf"}
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"}
 PAGE_CSS = """
@@ -79,7 +91,7 @@ def write(path, text):
 
 def run(cmd, cwd=None, timeout=300):
     try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         raise Skip(f"{os.path.basename(cmd[0])} timed out after {timeout}s")
     if r.returncode != 0:
@@ -91,15 +103,15 @@ def office():
     return shutil.which("soffice") or shutil.which("libreoffice")
 
 
-def to_pdf(src, outdir):
+def to_pdf(src, outdir, ext="pdf"):
     so = office()
     if not so:
         raise Skip("LibreOffice (soffice) is not installed")
     with tempfile.TemporaryDirectory() as prof:  # own profile: does not collide with an open LibreOffice
-        run([so, f"-env:UserInstallation=file://{prof}", "--headless", "--convert-to", "pdf", "--outdir", outdir, src])
-    pdf = os.path.join(outdir, os.path.splitext(os.path.basename(src))[0] + ".pdf")
+        run([so, f"-env:UserInstallation=file://{prof}", "--headless", "--convert-to", ext, "--outdir", outdir, src])
+    pdf = os.path.join(outdir, os.path.splitext(os.path.basename(src))[0] + "." + ext)
     if not os.path.isfile(pdf):
-        raise Skip("LibreOffice wrote no PDF")
+        raise Skip("LibreOffice wrote no " + ext.upper())
     return pdf
 
 
@@ -170,6 +182,100 @@ def conv_slides(src, out, title):
                         f'<h2><a href="#p{n}">p{n}</a></h2><img src="img/{name}" alt="slide {n}" loading="lazy"></section>')
     write(os.path.join(out, "index.html"), page(title, "\n".join(body)))
     return "index.html", f"{len(shots)} slides"
+
+
+def excel_calc(src, tmp):
+    """On WSL with Excel on the Windows side: (computed copy, {(sheet number, chart number): png}, conditional colours). None without Excel."""
+    ps = shutil.which("powershell.exe") or POWERSHELL  # Windows folders are not always on PATH
+    if not os.path.isfile(ps) or not shutil.which("wslpath") or not any(
+            os.path.isfile(f"/mnt/c/{d}/Microsoft Office/root/Office16/EXCEL.EXE") for d in ("Program Files", "Program Files (x86)")):
+        return None
+    ask = [ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"]
+    win = lambda p: run(["wslpath", "-w", p]).stdout.strip()
+    base = run([*ask, "-Command", "[IO.Path]::GetTempPath()"], timeout=60).stdout.strip()
+    work = tempfile.mkdtemp(prefix="preview-hub-", dir=run(["wslpath", "-u", base]).stdout.strip())
+    try:  # Excel gets a copy on the Windows disk under a plain name
+        for a, b in ((src, "in" + os.path.splitext(src)[1].lower()), (os.path.join(HERE, "excel_calc.ps1"), "calc.ps1")):
+            shutil.copyfile(a, os.path.join(work, b))
+        w = win(work)
+        run([*ask, "-File", w + "\\calc.ps1", "-In", w + "\\in" + os.path.splitext(src)[1].lower(), "-Dir", w], timeout=120)
+        shutil.copyfile(os.path.join(work, "calc.xlsx"), os.path.join(tmp, "calc.xlsx"))
+        charts = {}
+        for f in os.listdir(work):
+            m = re.fullmatch(r"chart-(\d+)-(\d+)\.png", f)
+            if m:
+                with open(os.path.join(work, f), "rb") as fh:
+                    charts[int(m.group(1)), int(m.group(2))] = fh.read()
+        with open(os.path.join(work, "cf.tsv"), encoding="utf-8") as fh:
+            return os.path.join(tmp, "calc.xlsx"), charts, [ln.rstrip("\r\n").split("\t") for ln in fh if ln.strip()]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def compute(src, tmp, excel):
+    """A copy of the workbook with every formula computed, by Excel or LibreOffice, and the charts Excel drew."""
+    why = ""
+    if excel:
+        try:
+            got = excel_calc(src, tmp)
+            if got:
+                return got
+        except (Skip, OSError) as e:
+            why = f" (Excel: {e})"
+    try:
+        return to_pdf(src, tmp, "xlsx"), {}, []
+    except Skip as e:
+        raise Skip(str(e) + why)
+
+
+def conv_sheet(src, out, title, prev, max_rows, excel):
+    """prev: the folder of the previous build, whose cell values tell what changed since."""
+    low = src.lower()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            if low.endswith((".csv", ".tsv")):
+                book = xlsx_page.read_csv(src)
+            elif low.endswith((".xlsx", ".xlsm")):
+                book = xlsx_page.read_xlsx(src)
+                # saved by a library: formulas are there, their results are not. Charts need Excel to draw them
+                if book.missing() or (excel and any(s.cf or any(k == "chart" for _, k, _ in s.floats) for s in book.sheets)):
+                    calc, drawn = {}, ({}, [])
+                    try:
+                        path, charts, colours = compute(src, tmp, excel)
+                        calc = {s.name: s for s in xlsx_page.read_xlsx(path).sheets}
+                        drawn = (charts, colours)
+                    except (Skip, xlsx_page.BadBook) as e:  # the page then shows the formulas and says so
+                        print(f"preview_hub: formulas not computed: {e}", file=sys.stderr)
+                    for s in book.sheets:
+                        for k, c in s.cells.items():
+                            v = calc[s.name].cells.get(k) if c.f and s.name in calc else None
+                            if v is not None:
+                                c.text, c.num, c.color, c.missing = v.text, v.num, v.color, v.missing
+                    book.add_charts(drawn[0])
+                    book.add_colours(drawn[1])
+            else:
+                path, charts, colours = compute(src, tmp, excel)
+                book = xlsx_page.read_xlsx(path)
+                book.add_charts(charts)
+                book.add_colours(colours)
+    except xlsx_page.BadBook as e:
+        raise Skip(str(e))
+    state = os.path.join(prev, CELLS)
+    try:
+        with open(state, encoding="utf-8") as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        old = None
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    text, cells, warn = xlsx_page.render(book, title, out, max_rows, stamp=stamp)
+    changes, since = xlsx_page.diff(old["cells"], cells) if old else [], stamp
+    if old and not changes:  # nothing new in the cells: keep pointing at the last real change
+        changes, since = old["changes"], old["since"]
+    if changes:
+        text = xlsx_page.render(book, title, out, max_rows, changes=changes, stamp=since)[0]
+    write(os.path.join(out, "index.html"), text)
+    write(os.path.join(out, CELLS), json.dumps({"cells": cells, "changes": changes, "since": since}, ensure_ascii=False))
+    return "index.html", "; ".join([f"{len(book.sheets)} sheet(s)"] + warn)
 
 
 def drawio_cli():
@@ -246,7 +352,7 @@ def kind_of(src):
     return KIND.get(ext) or ("image" if ext in IMAGES else "file")
 
 
-def convert(src, out, title, viewer, mode="auto"):
+def convert(src, out, title, viewer, mode="auto", prev="", max_rows=xlsx_page.MAX_ROWS, excel=True):
     """Fill the empty directory `out`; return (file to link inside it, note)."""
     k = kind_of(src)
     if k == "site":
@@ -260,6 +366,8 @@ def convert(src, out, title, viewer, mode="auto"):
         return conv_word(src, out, title)
     if k == "slides":
         return conv_slides(src, out, title)
+    if k == "sheet":
+        return conv_sheet(src, out, title, prev, max_rows, excel)
     if k == "diagram":
         return conv_diagram(src, out, title, viewer, mode)
     name = "index.html" if k == "html" else re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(src)).lstrip(".") or "file"
@@ -324,6 +432,9 @@ def main(argv=None):
     ap.add_argument("--drawio-viewer", default=VIEWER, help="URL of the draw.io viewer script")
     ap.add_argument("--drawio", choices=("auto", "svg", "viewer"), default="auto",
                     help="auto: SVG when the drawio CLI is installed, else the online viewer")
+    ap.add_argument("--max-rows", type=int, default=xlsx_page.MAX_ROWS, help="rows drawn per sheet (default %(default)s)")
+    ap.add_argument("--no-excel", action="store_true", help="on WSL: do not start Excel on the Windows side")
+    ap.add_argument("--watch", action="store_true", help="keep running; rebuild an entry when its source file is saved")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args(argv)
 
@@ -333,6 +444,12 @@ def main(argv=None):
         return report(man, a.base_url)
     if not (a.inputs or a.link or a.remove or a.title is not None):
         print("preview_hub: nothing to do: give an INPUT, --link, --remove or --list", file=sys.stderr)
+        return 2
+    if a.watch and not a.inputs:
+        print("preview_hub: --watch needs an INPUT to watch", file=sys.stderr)
+        return 2
+    if a.max_rows < 1:
+        print("preview_hub: --max-rows wants a positive number", file=sys.stderr)
         return 2
     jobs = []
     for raw in a.inputs:
@@ -373,7 +490,7 @@ def main(argv=None):
             or os.path.basename(src.rstrip("/"))
         tmp = tempfile.mkdtemp(prefix=".build-", dir=out)
         try:
-            name, note = convert(src, tmp, title, a.drawio_viewer, a.drawio)
+            name, note = convert(src, tmp, title, a.drawio_viewer, a.drawio, os.path.join(out, slug), a.max_rows, not a.no_excel)
         except (Skip, OSError) as e:
             shutil.rmtree(tmp, ignore_errors=True)
             failed.append((src, str(e)))
@@ -406,7 +523,36 @@ def main(argv=None):
     report(man, a.base_url)
     for src, why in failed:
         print(f"preview_hub: NOT built: {src}: {why}", file=sys.stderr)
-    return 1 if failed else 0
+    code = 1 if failed else 0
+    if a.watch:
+        return watch(out, [src for _, src in jobs], ["--drawio", a.drawio, "--drawio-viewer", a.drawio_viewer,
+                                                     "--max-rows", str(a.max_rows)] + ["--no-excel"] * a.no_excel + (["--base-url", a.base_url] if a.base_url else []))
+    return code
+
+
+def watch(out, sources, flags):
+    """Rebuild an entry once its source has changed and then stayed the same for one look (a save is over)."""
+    def look(p):
+        try:
+            st = os.stat(p)
+            return st.st_mtime_ns, st.st_size
+        except OSError:
+            return None  # an editor swaps files while saving
+    built = {p: look(p) for p in sources}
+    last = dict(built)
+    print("watching " + ", ".join(sources), flush=True)
+    try:
+        while True:
+            time.sleep(1)
+            for p in sources:
+                now = look(p)
+                if now and now != built[p] and now == last[p]:
+                    built[p] = now
+                    main([out, p, *flags])
+                    sys.stdout.flush()
+                last[p] = now
+    except KeyboardInterrupt:
+        return 0
 
 
 def report(man, base):

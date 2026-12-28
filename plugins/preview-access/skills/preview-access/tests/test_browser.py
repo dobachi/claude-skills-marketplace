@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""The review loop on a spreadsheet, in a real browser: comment on a cell, save the file, see the page follow.
+Needs Playwright with Chromium; skipped without it."""
+import json, os, shutil, subprocess, sys, tempfile, threading, unittest
+from http.server import ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
+sys.path[:0] = [SCRIPTS, HERE]
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+import review_server  # noqa: E402
+from test_xlsx_page import BOOK, workbook  # noqa: E402
+
+HUB = os.path.join(SCRIPTS, "preview_hub.py")
+
+
+class Quiet(ThreadingHTTPServer):
+    def handle_error(self, *a):
+        pass  # the browser drops connections when the page reloads
+
+
+@unittest.skipUnless(sync_playwright, "Playwright is not installed")
+class Loop(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.out, self.src = os.path.join(self.tmp, "hub"), os.path.join(self.tmp, "b.xlsx")
+        self.build(1)
+        self.store = os.path.join(self.tmp, "comments.jsonl")
+        handler = review_server.make_handler(self.out, self.store)
+        handler.log_message = lambda *a: None
+        self.srv = Quiet(("127.0.0.1", 0), handler)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = "http://127.0.0.1:%d/" % self.srv.server_address[1]
+        self.pw = sync_playwright().start()
+        self.browser = self.pw.chromium.launch()
+        self.page = self.browser.new_page(viewport={"width": 1280, "height": 800})
+        self.errors = []
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+
+    def tearDown(self):
+        self.browser.close()
+        self.pw.stop()
+        self.srv.shutdown()
+        self.srv.server_close()
+        shutil.rmtree(self.tmp)
+
+    def build(self, a1, src=None):
+        if not src:
+            workbook(self.src, "<row r='1'><c r='A1'><v>%s</v></c></row><row r='2'><c r='B2'><v>7</v></c></row>" % a1)
+        subprocess.run([sys.executable, HUB, self.out, src or self.src, "--no-excel"], check=True, capture_output=True, timeout=60)
+
+    def panel(self):
+        return self.page.locator("#rv-panel.rv-open").count() == 1
+
+    def test_comment_edit_follow(self):
+        g = self.page
+        g.goto(self.url + "b-xlsx/")
+        b2 = '[data-cid="S1/B2"]'
+        g.click(b2)
+        self.assertFalse(self.panel(), "one click selects, it does not open the panel")
+        g.dblclick(b2)
+        g.fill("#rv-text", "単位は？")
+        g.click("#rv-send")
+        g.wait_for_selector(b2 + ".rv-mark")
+        with open(self.store, encoding="utf-8") as f:
+            c = json.loads(f.readline())["c"]
+        self.assertEqual((c["target"], c["label"], c["page"]), ("S1/B2", "S1!B2: 7", "/b-xlsx/"))
+        w = subprocess.run([sys.executable, os.path.join(SCRIPTS, "watch_comments.py"), self.store, "--once"], capture_output=True, text=True)
+        self.assertIn("S1!B2: 7", w.stdout)
+        # the file is saved: the page follows by itself, with the panel still on the cell
+        self.build(2)
+        g.wait_for_selector('[data-cid="S1/A1"].ch', timeout=8000)
+        g.wait_for_selector("#rv-panel.rv-open")
+        self.assertIn("S1!B2", g.inner_text("#rv-lab"))
+        # while a comment is being written the page waits and says so; reloading keeps the text
+        g.fill("#rv-text", "書きかけ")
+        self.build(3)
+        g.wait_for_selector("#rv-stale:not([hidden])", timeout=8000)
+        self.assertEqual(g.input_value("#rv-text"), "書きかけ")
+        g.click("#rv-stale a")
+        g.wait_for_function("document.querySelector('[data-cid=\"S1/A1\"]').textContent === '3' && document.querySelector('#rv-text').value === '書きかけ'")
+        self.assertEqual(self.errors, [])
+
+    def test_sheets_frozen_cells_and_links(self):
+        self.build(0, BOOK)
+        g = self.page
+        g.goto(self.url + "book-xlsx/#rv=" + "課題一覧/B40")
+        g.wait_for_selector("#rv-panel.rv-open")
+        self.assertTrue(g.is_visible('[data-cid="課題一覧/B40"]'), "a link to a cell opens its sheet")
+        g.click("#rv-close")
+        g.click("#tabs button:first-child")
+        top = lambda: g.locator('[data-cid="売上計画/C3"]').bounding_box()["y"]
+        before = top()
+        g.eval_on_selector_all(".sh", "s => s[0].scrollTo(0, 150)")
+        self.assertAlmostEqual(top(), before, delta=1, msg="a frozen row stays")
+        g.click('[data-cid="売上計画/E4"]')
+        self.assertIn("=C4+D4", g.inner_text("#fx"))
+        g.keyboard.press("ArrowDown")
+        self.assertEqual(g.inner_text("#ad"), "E5")
+        g.click("#cm")
+        self.assertTrue(self.panel())
+        self.assertEqual(self.errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

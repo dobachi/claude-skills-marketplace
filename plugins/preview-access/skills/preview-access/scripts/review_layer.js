@@ -1,6 +1,9 @@
 // Comment layer injected by review_server.py into every served HTML page.
 // Every item (heading, paragraph, list item, table row, figure, image...) gets a 💬 button.
 // A page can steer it: data-cid="stable-id" / data-clabel="label" on an element, data-rv-skip to exclude a subtree.
+// Grids (spreadsheets): inside [data-rv-click] every [data-cid] is an item without a button of its own. Double-click comments on it;
+// a single click does when the panel is open or the item has comments. A button with data-rv-for="<cid>" comments on that item.
+// Before an item is scrolled to, it gets an "rv-show" event, so a page with tabs can bring it up. <html data-rv-live> reloads on rebuild.
 (() => {
   if (window.__rvLoaded) return; window.__rvLoaded = true;
   const API = '/_review/api/comments';
@@ -8,14 +11,14 @@
   const JA = (document.documentElement.lang || navigator.language || '').toLowerCase().startsWith('ja');
   const T = JA ? {
     fab: 'コメント', title: 'コメント', export: 'Markdown で書き出す', close: '閉じる', here: 'この箇所', open: '未解決', all: 'すべて',
-    hint: '項目の 💬 を押すか、ページ全体へのコメントを書く', ph: 'コメント（Ctrl+Enter で送信、Esc で閉じる）', name: '名前（任意）', send: '送信',
+    hint: '項目の 💬 を押すか、ページ全体へのコメントを書く', ph: 'コメント（Ctrl+Enter で送信、Esc で閉じる）', name: '名前（任意）', send: '送信', stale: 'このページは更新された。', reload: '再読み込み', gone: '（この場所は今のページに無い）',
     resolve: '解決', reopen: '未解決に戻す', reply: '返事', replyTo: '↳ 返事: ', cancel: '取り消す', anon: '名前なし', none: 'コメントはまだ無い。', page: 'ページ全体', item: 'この項目にコメント',
     grip: 'コメント欄の幅を変える（ドラッグ、または左右キー。ダブルクリックで戻す）',
     offline: 'コメント用のサーバーにつながっていない。コメントはこのブラウザの中だけに保存される。「Markdown で書き出す」で渡してほしい。',
     h: { add: '記入', resolve: '解決', reopen: '未解決に戻す' }, mdTitle: 'へのコメント', res: '[解決] '
   } : {
     fab: 'Comments', title: 'Comments', export: 'Export Markdown', close: 'Close', here: 'Here', open: 'Open', all: 'All',
-    hint: 'Press 💬 on an item, or write about the whole page', ph: 'Comment (Ctrl+Enter to send, Esc to close)', name: 'Name (optional)', send: 'Send',
+    hint: 'Press 💬 on an item, or write about the whole page', ph: 'Comment (Ctrl+Enter to send, Esc to close)', name: 'Name (optional)', send: 'Send', stale: 'This page was rebuilt.', reload: 'Reload', gone: ' (no longer on the page)',
     resolve: 'Resolve', reopen: 'Reopen', reply: 'Reply', replyTo: '↳ Reply to: ', cancel: 'Cancel', anon: 'anonymous', none: 'No comments yet.', page: 'Whole page', item: 'Comment on this item',
     grip: 'Resize the comment panel (drag or arrow keys; double-click to reset)',
     offline: 'Not connected to the comment server. Comments stay in this browser only; use Export to hand them over.',
@@ -35,7 +38,7 @@
   const counters = {};
   // a paragraph inside a list item, a table row or a quote belongs to that outer item; icons inside links and buttons are not items
   const OUTER = 'li,dt,dd,blockquote,caption,tbody tr';
-  const items = [...document.body.querySelectorAll(ITEM)].filter(el => !el.closest(SKIP) &&
+  const items = [...document.body.querySelectorAll(ITEM)].filter(el => !el.closest(SKIP) && !el.closest('[data-rv-click]') &&
     !(el.matches('p,pre,blockquote,figcaption,h1,h2,h3,h4,h5,h6') && el.parentElement && el.parentElement.closest(OUTER)) &&
     !(el.matches('img,svg') && el.parentElement && el.parentElement.closest('button,a,svg,' + OUTER)) &&
     (el.matches('img,svg') || txt(el).length > 0));
@@ -61,11 +64,21 @@
     b._for = el;
   });
 
+  document.querySelectorAll('[data-rv-click]').forEach(g => {
+    g.querySelectorAll('[data-cid]').forEach(el => { byId[el.dataset.cid] = el; });
+    const hit = e => { const el = e.target.closest('[data-cid]'); return el && g.contains(el) ? el : null; };
+    g.addEventListener('click', e => { const el = hit(e); if (el && ($('#rv-panel').classList.contains('rv-open') || el.classList.contains('rv-mark'))) select(el, ''); });
+    g.addEventListener('dblclick', e => { const el = hit(e); if (el) { getSelection().removeAllRanges(); select(el, ''); } });
+  });
+  document.querySelectorAll('[data-rv-for]').forEach(b => { b.hidden = false; b.addEventListener('click', () => { const el = byId[b.dataset.rvFor]; if (el) select(el, ''); }); });
+  // a cell's label is taken when it is used: thousands of them are not worth preparing
+  const labelOf = el => { const d = el.dataset; if (d.clabel) return d.clabel; const t = txt(el); return d.cid.replace('/', '!') + (t ? ': ' + (t.length > 60 ? t.slice(0, 60) + '…' : t) : ''); };
+
   // ---- panel
   const wrap = document.createElement('div');
   wrap.innerHTML = `<button id="rv-fab" type="button">💬 ${T.fab} <span id="rv-n">0</span></button>
 <aside id="rv-panel" aria-label="${T.title}"><div id="rv-grip" role="separator" aria-orientation="vertical" tabindex="0" title="${T.grip}" aria-label="${T.grip}"></div><div class="rv-h"><b>${T.title}</b><button class="rv-btn rv-2" id="rv-exp" type="button">${T.export}</button><button class="rv-x" id="rv-close" type="button" aria-label="${T.close}">×</button></div>
-<div class="rv-b"><div id="rv-warn"></div><div class="rv-tabs"><button data-t="here" class="rv-sel" type="button">${T.here}</button><button data-t="open" type="button">${T.open}</button><button data-t="all" type="button">${T.all}</button></div>
+<div class="rv-b"><div id="rv-warn"></div><div id="rv-stale" class="rv-warn" hidden>${T.stale} <a>${T.reload}</a></div><div class="rv-tabs"><button data-t="here" class="rv-sel" type="button">${T.here}</button><button data-t="open" type="button">${T.open}</button><button data-t="all" type="button">${T.all}</button></div>
 <div class="rv-form"><div class="rv-lab"><span id="rv-lab">${T.hint}</span> <a id="rv-cancel" hidden>${T.cancel}</a></div><div class="rv-q" id="rv-q" hidden></div>
 <textarea id="rv-text" placeholder="${T.ph}"></textarea><div class="rv-row"><input id="rv-author" placeholder="${T.name}"><span class="rv-sp"></span><button class="rv-btn" id="rv-send" type="button">${T.send}</button></div></div>
 <div id="rv-list"></div></div></aside>`;
@@ -137,10 +150,12 @@
       const id = b._for.dataset.cid, n = open.filter(c => under(c, id)).length;
       b.querySelector('span').textContent = n || ''; b.classList.toggle('rv-has', n > 0); b.classList.toggle('rv-cur', !!cur && cur.dataset.cid === id);
     });
+    document.querySelectorAll('.rv-mark').forEach(x => x.classList.remove('rv-mark'));
+    open.forEach(c => { const el = byId[c.target]; if (el && el.closest('[data-rv-click]')) el.classList.add('rv-mark'); });
     const hid = (cur || GLOBAL).dataset.cid;
     let L = tab === 'here' ? CM.filter(c => hid === '_page' ? c.target === '_page' : under(c, hid)) : tab === 'open' ? open : CM;
     L = [...L].reverse();
-    const meta = (c, top) => `<div class="rv-m"><b>${esc(c.author || T.anon)}</b><span>${esc((c.ts || '').replace('T', ' '))}</span>${top && (tab !== 'here' || c.target !== hid) ? `<a data-go="${esc(c.target)}" data-gid="${esc(c.id)}">${esc(c.label || c.target)}</a>` : ''}<span class="rv-sp"></span>${top ? `<a data-rep="${esc(c.id)}">${T.reply}</a><a data-res="${esc(c.id)}" data-v="${c.resolved ? 0 : 1}">${c.resolved ? T.reopen : T.resolve}</a>` : ''}</div>`;
+    const meta = (c, top) => `<div class="rv-m"><b>${esc(c.author || T.anon)}</b><span>${esc((c.ts || '').replace('T', ' '))}</span>${top && (tab !== 'here' || c.target !== hid) ? `<a data-go="${esc(c.target)}" data-gid="${esc(c.id)}">${esc(c.label || c.target)}</a>${c.target !== '_page' && !byId[c.target] ? T.gone : ''}` : ''}<span class="rv-sp"></span>${top ? `<a data-rep="${esc(c.id)}">${T.reply}</a><a data-res="${esc(c.id)}" data-v="${c.resolved ? 0 : 1}">${c.resolved ? T.reopen : T.resolve}</a>` : ''}</div>`;
     $('#rv-list').innerHTML = L.length ? L.map(c => `<div class="rv-c${c.resolved ? ' rv-res' : ''}${replyTo && replyTo.id === c.id ? ' rv-replying' : ''}" data-id="${esc(c.id)}">${meta(c, true)}${c.quote ? `<div class="rv-q">${esc(c.quote)}</div>` : ''}<div class="rv-t">${esc(c.text)}</div>${(c.history || []).length > 1 ? `<div class="rv-hist">${c.history.map(h => esc((T.h[h.op] || h.op) + ' ' + (h.ts || '').replace('T', ' ') + (h.by ? ' ' + h.by : ''))).join(' → ')}</div>` : ''}${(c.replies || []).map(r => `<div class="rv-r" data-id="${esc(r.id)}">${meta(r, false)}<div class="rv-t">${esc(r.text)}</div></div>`).join('')}</div>`).join('') : `<p class="rv-empty">${T.none}</p>`;
     $('#rv-list').querySelectorAll('[data-go]').forEach(a => a.onclick = () => go(a.dataset.go, a.dataset.gid));
     $('#rv-list').querySelectorAll('[data-res]').forEach(a => a.onclick = () => resolve(a.dataset.res, a.dataset.v === '1'));
@@ -148,7 +163,7 @@
   }
   function go(id, gid) {
     const el = byId[id];
-    if (el) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } el.scrollIntoView({ block: 'center', behavior: 'instant' }); }
+    if (el) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } el.dispatchEvent(new CustomEvent('rv-show', { bubbles: true })); el.scrollIntoView({ block: 'center', behavior: 'instant' }); }
     select(el || null, '');
     // the comment that was clicked: bring it into view in the list and mark it, so it is found among the others on that item
     const c = gid && $('#rv-list').querySelector('.rv-c[data-id="' + CSS.escape(gid) + '"]');
@@ -157,7 +172,7 @@
   function select(el, q, t) {
     document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on'));
     cur = el; replyTo = null; $('#rv-cancel').hidden = true; if (el && el.classList) el.classList.add('rv-on');
-    $('#rv-lab').textContent = '→ ' + (el || GLOBAL).dataset.clabel; $('#rv-q').hidden = !q; $('#rv-q').textContent = q || '';
+    $('#rv-lab').textContent = '→ ' + labelOf(el || GLOBAL); $('#rv-q').hidden = !q; $('#rv-q').textContent = q || '';
     tab = t || 'here'; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.classList.toggle('rv-sel', b.dataset.t === tab));
     setOpen(true, el); render(); setTimeout(() => $('#rv-text').focus(), 50);
   }
@@ -167,7 +182,7 @@
     replyTo = c; $('#rv-lab').textContent = T.replyTo + (c.text.length > 50 ? c.text.slice(0, 50) + '…' : c.text);
     $('#rv-cancel').hidden = false; $('#rv-q').hidden = true; render(); $('#rv-text').focus();
   }
-  function cancelReply() { replyTo = null; $('#rv-cancel').hidden = true; $('#rv-lab').textContent = '→ ' + (cur || GLOBAL).dataset.clabel; render(); }
+  function cancelReply() { replyTo = null; $('#rv-cancel').hidden = true; $('#rv-lab').textContent = '→ ' + labelOf(cur || GLOBAL); render(); }
   function close() { replyTo = null; $('#rv-cancel').hidden = true; setOpen(false, cur); document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on')); cur = null; render(); }
   const saveLocal = () => localStorage.setItem('rv-local:' + PAGE, JSON.stringify(CM));
   async function send() {
@@ -180,7 +195,7 @@
       (p.replies = p.replies || []).push(r); if (!online) saveLocal();
       $('#rv-text').value = ''; cancelReply(); return;
     }
-    const body = { page: PAGE, target: t.dataset.cid, label: t.dataset.clabel, quote: $('#rv-q').hidden ? '' : $('#rv-q').textContent, text, author };
+    const body = { page: PAGE, target: t.dataset.cid, label: labelOf(t), quote: $('#rv-q').hidden ? '' : $('#rv-q').textContent, text, author };
     if (online) { try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw 0; CM.push(await r.json()); } catch (e) { online = false; } }
     if (!online) { const ts = lt(); CM.push({ ...body, id: Math.random().toString(36).slice(2, 12), ts, resolved: false, history: [{ op: 'add', ts, by: author }] }); saveLocal(); }
     $('#rv-text').value = ''; $('#rv-q').hidden = true; render();
@@ -208,7 +223,31 @@
   $('#rv-exp').onclick = exportMd;
   document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(x => x.classList.toggle('rv-sel', x === b)); render(); });
   const h = location.hash.match(/^#rv=(.+)$/);
-  load().then(() => { if (h) go(decodeURIComponent(h[1])); });
+  // ---- a rebuilt page: reload where nothing is lost by it, else offer it. The open panel and its item come back.
+  const KEEP = 'rv-keep:' + PAGE, live = root.hasAttribute('data-rv-live');
+  let kept = null, tag = null;
+  try { kept = JSON.parse(sessionStorage.getItem(KEEP)); sessionStorage.removeItem(KEEP); } catch (e) { }
+  function reload() {
+    sessionStorage.setItem(KEEP, JSON.stringify({ open: $('#rv-panel').classList.contains('rv-open'), cid: cur && cur.dataset.cid, tab, text: $('#rv-text').value, reply: replyTo && replyTo.id }));
+    location.reload();
+  }
+  $('#rv-stale a').onclick = reload;
+  async function fresh() {
+    if (!online || document.hidden) return;
+    try {
+      const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }), t = r.ok && r.headers.get('ETag');
+      if (!t) return;
+      if (!tag) tag = t;
+      if (t === tag) return;
+      if (live && !$('#rv-text').value.trim()) reload();
+      else { $('#rv-stale').hidden = false; $('#rv-fab').classList.add('rv-new'); }
+    } catch (e) { }
+  }
+  setInterval(fresh, live ? 2000 : 15000); document.addEventListener('visibilitychange', fresh); fresh();
+  load().then(() => {
+    if (kept && kept.open) { select(byId[kept.cid] || null, '', kept.tab); if (kept.reply) startReply(kept.reply); $('#rv-text').value = kept.text || ''; }
+    else if (h) go(decodeURIComponent(h[1]));
+  });
   setInterval(() => {
     if (!online || document.hidden) return;
     fetch(API + '?page=' + encodeURIComponent(PAGE), { cache: 'no-store' }).then(r => r.json()).then(d => {

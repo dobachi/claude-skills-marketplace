@@ -15,6 +15,9 @@ What it does:
   - A reply names its parent comment's id. The server copies page, target and label
     from the parent, so a reply cannot land on the wrong item. Replies belong to the
     parent's thread: they are listed under it and resolved with it.
+  - HTML responses carry an ETag made from the file's time and size. The layer polls it and offers
+    a reload when the page was rebuilt; a page with data-rv-live on <html> reloads by itself,
+    unless a comment is being written.
   - Any path segment starting with "." (the store included) is never served.
 
 API (JSON):
@@ -84,8 +87,10 @@ def make_handler(root, store):
             self.send_header("Cache-Control", "no-store")
             super().end_headers()
 
-        def _send(self, code, body, ctype):
+        def _send(self, code, body, ctype, extra=None):
             self.send_response(code)
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -126,7 +131,8 @@ def make_handler(root, store):
                     b = f.read()
                 i = b.lower().rfind(b"</body>")
                 b = (b[:i] + TAG + b[i:]) if i >= 0 else (b + TAG)
-                return self._send(200, b, "text/html; charset=utf-8")
+                st = os.stat(fs)
+                return self._send(200, b, "text/html; charset=utf-8", {"ETag": '"%x-%x"' % (st.st_mtime_ns, st.st_size)})
             return super().do_GET()
 
         def do_POST(self):

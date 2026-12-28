@@ -5,11 +5,11 @@ description: >-
   project and the conversation what to look at (a preview server, a built site,
   a dev server, a file, a release, a PR), finds or starts it the way THIS project does it, proves
   it is reachable from another device, and hands over direct, labelled links to what changed.
-  For several previews at once, or files a browser cannot open (.pptx, .docx, Markdown, draw.io),
-  preview_hub.py builds one folder with an index page linking to all of them. Use when the user says "preview", "show me",
+  For several previews at once, or files a browser cannot open (.pptx, .docx, .xlsx, Markdown, draw.io),
+  preview_hub.py builds one folder with an index page. Use when the user says "preview", "show me",
   "give me the URL again", "I am on another PC / my phone",
   「プレビュー」「プレビュー再起動」「再度 URL」「他の PC から見たい」「プレビューをまとめて」
-  「一覧ページ」, and proactively at the end of any change the user will want to look at.
+  「一覧ページ」「エクセルを見ながらコメント」, and proactively at the end of any change the user will want to look at.
   For review comments, serves a static site with a 💬 on every item, an append-only history and a
   watcher (review_server.py). Hands off driving an app for verification to run, build failures
   to auto-build, and a pptx-build deck's richer preview to pptx-build.
@@ -41,7 +41,7 @@ Do not assume a tool. Decide from the project and the conversation, in this orde
 | Site or book built to static files | The output directory, served over HTTP |
 | App with a dev server | The dev server |
 | A single file a browser opens (PDF, image, HTML) | The file, served. A path on this machine is useless on another one |
-| A file a browser cannot open (`.docx`, `.pptx`, `.md`, `.drawio`) | Its converted page from `preview_hub.py`, below. Not a download |
+| A file a browser cannot open (`.docx`, `.pptx`, `.xlsx`, `.md`, `.drawio`) | Its converted page from `preview_hub.py`, below. Not a download |
 | Several of the above at once | One folder with an index page, from `preview_hub.py`, below |
 | Something already published | Its real URL (release, PR, deployed page, artifact) |
 | Nothing viewable (a library, a refactor) | Say so. Point at the diff or the test output instead |
@@ -49,7 +49,7 @@ Do not assume a tool. Decide from the project and the conversation, in this orde
 ## Several previews, or files a browser cannot open
 
 When more than one thing is worth looking at (a deck, the report it summarises, the architecture
-diagram), or the thing is a `.docx`, `.pptx`, `.md` or `.drawio`, build **one folder with an index
+diagram), or the thing is a `.docx`, `.pptx`, `.xlsx`, `.md` or `.drawio`, build **one folder with an index
 page** and hand over one address. Do not start a server per file.
 
 ```bash
@@ -63,6 +63,8 @@ python3 scripts/review_server.py OUT --addr <addr> --port <port>     # or any st
 | `.md` | HTML page, local images embedded | `pandoc` (without it, the text in a page) |
 | `.docx` `.odt` `.rtf` | HTML page, images kept | `pandoc` (without it, a PDF via LibreOffice) |
 | `.pptx` `.ppt` `.odp` | One page, an image per slide, `#pN` anchors, the PDF beside it | LibreOffice and `pdftoppm` |
+| `.xlsx` `.xlsm` `.csv` `.tsv` | A page that looks like the spreadsheet: sheet tabs, formula bar, every cell commentable | Nothing. Excel on the Windows side of WSL, when there, computes formulas saved without results and supplies charts and conditional formatting |
+| `.xls` `.xlsb` `.ods` | The same | That Excel, or LibreOffice Calc |
 | `.drawio` | An SVG per page of the file, linkable as `#pN` | The draw.io desktop CLI (`drawio`). Without it, drawn by the online viewer in the **viewing** browser |
 | Directory with `index.html` | Copied whole (a built site, a pptx-build preview folder) | |
 | `.pdf`, images, `.html`, anything else | Copied; the link opens the file | |
@@ -90,6 +92,35 @@ python3 scripts/review_server.py OUT --addr <addr> --port <port>     # or any st
 - `OUT` holds copies of the inputs and `OUT/.hub.json` holds their paths on this machine.
   `review_server.py` never serves a dot-path; a plain static server does. To publish the folder
   (a Claude Artifact, an upload), leave `.hub.json` out and ask first, as in *Reach*.
+
+## Comments while a spreadsheet is being edited
+
+For "エクセルを編集しながらコメントしたい": whoever edits saves the file, the reviewer's open page follows.
+
+```bash
+python3 -u scripts/preview_hub.py OUT book.xlsx --watch                 # background: rebuilds on every save
+python3 scripts/review_server.py OUT --addr <addr> --port <port>        # background
+python3 -u scripts/watch_comments.py OUT/.reviews/comments.jsonl --ignore-author Claude   # as a Monitor
+```
+
+1. A comment arrives as `売上!D6: 1,200 | ... | id=...`. Edit that cell in the source file, save, and
+   reply in its thread saying what changed. Leave *resolve* to the reviewer.
+2. The page reloads by itself within a few seconds (about 10 more when Excel has to compute), keeping
+   the sheet, the scroll position and the open panel. While the reviewer is typing it does not
+   reload: it shows a notice, and the text survives the reload.
+3. Changed cells are outlined, with the old value in the formula bar and a list above the sheet. The
+   marks compare with the previous build that differed, so save once per comment, not once per cell.
+
+- One click selects a cell, a double-click (or *Comment* in the formula bar) comments on it. Row and
+  column headers take comments too.
+- **A comment stays at its address.** After rows or columns are inserted, `D6` is another cell: the
+  label keeps the value the reviewer saw, so go by the label. Insert rows after the open comments
+  are settled, or say in the reply where the cell went.
+- **Do not edit the file while the user has it open in Excel**: one save overwrites the other. Agree
+  who edits. If it is the user, only watch and comment.
+- Tell the user what the orange band says is missing (macros, data bars, hidden sheets and rows, a cut
+  after `--max-rows` rows). Hidden content is not in the page.
+- Excel runs as a separate invisible instance on a temporary copy, macros off. `--no-excel` prevents it.
 
 ## A deck made with pptx-build
 
