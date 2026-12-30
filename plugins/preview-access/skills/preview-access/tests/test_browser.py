@@ -157,6 +157,23 @@ class Loop(unittest.TestCase):
                 self.assertAlmostEqual(g.evaluate("r.getBoundingClientRect().top"), y, delta=40, msg="%s at %dpx" % (b, w))
         self.assertEqual(self.errors, [])
 
+    def test_place_is_kept_inside_a_long_item_with_a_figure_in_view(self):
+        d = os.path.join(self.out, "l")
+        os.makedirs(d)
+        with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
+            f.write('<html><body><ul><li>%s<div id="fig" style="height:420px;background:#ccc"></div><p>%s</p></li></ul></body></html>'
+                    % ("<p>%s</p>" % ("折り返しの変わる長い文章。" * 40) * 30, "後ろの文章。" * 900))
+        g = self.page
+        g.goto(self.url + "l/")
+        g.wait_for_selector("#rv-fab")
+        g.evaluate("scrollBy(0, document.querySelector('#fig').getBoundingClientRect().top - 60)")
+        top = lambda: g.evaluate("document.querySelector('#fig').getBoundingClientRect().top")
+        y = top()
+        for b in ("#rv-fab", "#rv-close"):
+            g.click(b)
+            g.wait_for_timeout(700)
+            self.assertAlmostEqual(top(), y, delta=40, msg=b)
+
     def test_sheets_frozen_cells_and_links(self):
         self.build(0, BOOK)
         g = self.page

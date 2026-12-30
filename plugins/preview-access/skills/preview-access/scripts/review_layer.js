@@ -134,8 +134,12 @@
       .sort((a, b) => a.off - b.off || a.r.height - b.r.height);
     if (!pool.length) return null;
     const { el, r } = pool[0], y = Math.max(r.top + 8, Math.min(line, r.bottom - 8));
-    for (const f of [.3, .1, .6]) { const c = charAt(el, r.left + r.width * f, y); if (c) return c; }
-    return el;
+    // a long item may show a figure or a gap here: take text a little further off, else the piece at this spot, never its far-off top
+    for (const dy of [0, 30, -30, 60, -60, 120, -120, 200, -200]) {
+      const yy = y + dy; if (yy < Math.max(lo, r.top) || yy > Math.min(innerHeight, r.bottom)) continue;
+      for (const f of [.3, .1, .6]) { const c = charAt(el, r.left + r.width * f, yy); if (c) return c; }
+    }
+    const e = document.elementFromPoint(r.left + r.width * .3, y); return e && el.contains(e) ? e : el;
   }
   // apply a change that reflows the page, holding what is being read where it is on screen
   function reflow(change, keep) {
