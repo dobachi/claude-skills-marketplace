@@ -113,6 +113,50 @@ class Loop(unittest.TestCase):
         self.assertTrue(self.panel(), "Esc closes the image, not the panel behind it")
         self.assertEqual(self.errors, [])
 
+    def test_mark_in_the_text_beats_the_position_and_reaches_the_next_block(self):
+        d = os.path.join(self.out, "m")
+        os.makedirs(d)
+
+        def write(body):
+            with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
+                f.write('<html><body><section id="s"><h2>H</h2>%s</section></body></html>' % body)
+        write("<p>始めの文</p><p>直す前の文</p>")
+        g, ids = self.page, []
+        with open(self.store, "w", encoding="utf-8") as f:
+            for n, target in enumerate(("s/p2", "s/pre1")):
+                ids.append("abcdef000%d" % n)
+                f.write(json.dumps({"op": "add", "id": ids[n], "c": {"id": ids[n], "ts": str(n), "page": "/m/", "target": target, "label": "H ／ 始めの文", "text": "t"}}) + "\n")
+        write('<p>始めの文</p><p>別の文</p><ul><li>a</li><li><p><span id="rv-%s"></span>まるごと書き直した</p></li></ul>'
+              '<p><span id="rv-%s"></span></p><pre>code</pre>' % tuple(ids))
+        for cid, want in zip(ids, ("まるごと書き直した", "code")):
+            g.goto(self.url + "m/?%s#rvc=%s" % (cid, cid))
+            g.wait_for_selector(".rv-on")
+            self.assertIn(want, g.inner_text(".rv-on"))
+        self.assertEqual(self.errors, [])
+
+    def test_opening_and_closing_the_panel_keeps_the_place(self):
+        d = os.path.join(self.out, "t")
+        os.makedirs(d)
+        text = "読んでいる場所が動かないことを確かめる長い段落である。" * 14
+        with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:  # a side bar that stays and is hidden when it gets tight
+            f.write('<html class="x"><head><style>#quarto-sidebar{position:fixed;left:0;top:0;width:180px}main{margin-left:200px}</style></head><body>'
+                    '<div id="quarto-sidebar"><ul><li>目次の行</li><li>二つ目</li></ul></div><main>%s</main></body></html>'
+                    % "".join('<p id="p%d">%s</p>' % (i, text) for i in range(40)))
+        g = self.page
+        for w in (1280, 1000, 600):
+            g.set_viewport_size({"width": w, "height": 800})
+            g.goto(self.url + "t/")
+            g.wait_for_selector("#rv-fab")
+            g.evaluate("scrollTo(0, document.documentElement.scrollHeight / 2)")
+            g.evaluate("""() => { const c = document.caretRangeFromPoint(400, 800 / 3); const r = document.createRange();
+                r.setStart(c.startContainer, c.startOffset); r.setEnd(c.startContainer, c.startOffset + 1); window.r = r; }""")
+            y = g.evaluate("r.getBoundingClientRect().top")
+            for b in ("#rv-fab", "#rv-close"):
+                g.click(b)
+                g.wait_for_timeout(700)
+                self.assertAlmostEqual(g.evaluate("r.getBoundingClientRect().top"), y, delta=40, msg="%s at %dpx" % (b, w))
+        self.assertEqual(self.errors, [])
+
     def test_sheets_frozen_cells_and_links(self):
         self.build(0, BOOK)
         g = self.page

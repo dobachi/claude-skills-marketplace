@@ -8,7 +8,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 log="$(mktemp -d)"
 trap 'rm -rf "$log"' EXIT
 pids=()
-for t in review_server preview_hub xlsx_page browser; do
+for t in review_server comment_marks preview_hub xlsx_page browser; do
   python3 "$here/test_$t.py" >"$log/$t" 2>&1 &
   pids+=("$!:$t")
 done

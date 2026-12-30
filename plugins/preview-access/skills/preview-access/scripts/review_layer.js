@@ -84,7 +84,15 @@
   // in a spreadsheet the cell address is the identity: another cell that says the same is not the same cell
   const GRID = !!document.querySelector('[data-rv-click]');
   const found = new WeakMap();
-  const loc = c => { const n = (c.replies || []).length, f = found.get(c); if (f && f.n === n) return f; const r = { ...(FINDER && !GRID ? FINDER.locate(c, PLACES) : { cid: c.target, how: c.target === '_page' || byId[c.target] ? 'same' : 'gone' }), n }; found.set(c, r); return r; };
+  // a mark in the text (comment_marks.py) is certain: it sits in the item, or right before one that cannot hold it
+  function marked(c) {
+    if (!c.id) return null;
+    const m = [...document.querySelectorAll('[id="rv-' + CSS.escape(c.id) + '"]')].find(x => !x.closest('nav,[role=navigation],[role=doc-toc]')); if (!m) return null;
+    let el = m; while (el && el !== document.body && byId[el.dataset.cid] !== el) el = el.parentElement;
+    if (!el || el === document.body) el = items.find(x => m.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return el ? { cid: el.dataset.cid, how: el.dataset.cid === c.target ? 'same' : 'moved' } : null;
+  }
+  const loc = c => { const n = (c.replies || []).length, f = found.get(c); if (f && f.n === n) return f; const r = { ...(marked(c) || (FINDER && !GRID ? FINDER.locate(c, PLACES) : { cid: c.target, how: c.target === '_page' || byId[c.target] ? 'same' : 'gone' })), n }; found.set(c, r); return r; };
   const anchorFor = el => { const i = items.indexOf(el); if (i < 0) return undefined; const t = (j, n) => PLACES[j] ? PLACES[j].text.slice(0, n) : ''; return { text: t(i, 400), prev: t(i - 1, 200), next: t(i + 1, 200) }; };
 
   // ---- panel
@@ -102,26 +110,50 @@
   const root = document.documentElement;
   const topInset = () => { const h = $('#quarto-header'); return h && getComputedStyle(h).position === 'fixed' ? Math.max(0, h.getBoundingClientRect().bottom) : 0; };
   const onScreen = el => { const r = el.getBoundingClientRect(); return r.bottom > topInset() && r.top < innerHeight; };
-  let holding = 0;
+  let hold = null;
   const fit = () => { // the panel's width is known at once, the page's padding only after its transition
     const open = $('#rv-panel').classList.contains('rv-open');
     root.classList.toggle('rv-tight', open && innerWidth >= 900 && root.clientWidth - $('#rv-panel').offsetWidth < 700);
   };
   addEventListener('resize', fit);
-  // apply a change that reflows the page, holding "keep" (or the first item in view) where it is on screen
+  // what the reader is looking at: a character of the text a third of the way down (inside "keep" when that is on screen).
+  // Not the first item in view: that is often a line of a side bar, which does not scroll and may be hidden by the change.
+  const pinned = el => { for (let e = el; e && e !== document.body; e = e.parentElement) { if (/^(fixed|sticky)$/.test(getComputedStyle(e).position)) return true; } return false; };
+  function charAt(el, x, y) {
+    let n, o;
+    if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { n = p.offsetNode; o = p.offset; } }
+    else if (document.caretRangeFromPoint) { const p = document.caretRangeFromPoint(x, y); if (p) { n = p.startContainer; o = p.startOffset; } }
+    if (!n || n.nodeType !== 3 || !n.length || !el.contains(n)) return null;
+    const r = document.createRange(); o = Math.min(o, n.length - 1); r.setStart(n, o); r.setEnd(n, o + 1);
+    const b = r.getBoundingClientRect(); return b.height && Math.abs(b.top - y) < 80 ? r : null;
+  }
+  function gaze(keep) {
+    const lo = topInset(), line = lo + (innerHeight - lo) / 3;
+    const pool = (keep && onScreen(keep) ? [keep] : items.filter(x => onScreen(x) && x.getClientRects().length && !x.closest('nav,[role=navigation],[role=doc-toc]') && !pinned(x)))
+      .map(el => { const r = el.getBoundingClientRect(); return { el, r, off: r.top > line ? r.top - line : r.bottom < line ? line - r.bottom : 0 }; })
+      .sort((a, b) => a.off - b.off || a.r.height - b.r.height);
+    if (!pool.length) return null;
+    const { el, r } = pool[0], y = Math.max(r.top + 8, Math.min(line, r.bottom - 8));
+    for (const f of [.3, .1, .6]) { const c = charAt(el, r.left + r.width * f, y); if (c) return c; }
+    return el;
+  }
+  // apply a change that reflows the page, holding what is being read where it is on screen
   function reflow(change, keep) {
-    const a = keep && onScreen(keep) ? keep : items.find(x => { const t = x.getBoundingClientRect().top; return t >= topInset() && t < innerHeight; });
-    const y = a ? a.getBoundingClientRect().top : 0, run = ++holding, t0 = performance.now();
+    // a change on top of one still settling (dragging, a quick open and close) goes on holding the same spot
+    const at = hold && hold.keep === keep ? hold.at : gaze(keep), y = hold && hold.keep === keep ? hold.y : at ? at.getBoundingClientRect().top : 0;
+    const me = hold = { at, y, keep }, t0 = performance.now(); let told = false;
     change(); fit();
     const step = now => {
-      if (run !== holding) return;
-      if (a) { const d = a.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy({ top: d, behavior: 'instant' }); }
-      if (now - t0 < 320) { requestAnimationFrame(step); return; }
+      if (hold !== me) return;
+      if (at) { const d = at.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy({ top: d, behavior: 'instant' }); }
+      if (now - t0 >= 320 && !told) { told = true; dispatchEvent(new Event('resize')); } // the page's own scripts lay out for the new width
+      if (now - t0 < 450) { requestAnimationFrame(step); return; }
+      hold = null;
       if (keep && $('#rv-panel').classList.contains('rv-open') && !onScreen(keep)) keep.scrollIntoView({ block: 'center', behavior: 'instant' });
-      dispatchEvent(new Event('resize')); // let the page's own scripts lay out for the new width
     };
     requestAnimationFrame(step);
   }
+  ['wheel', 'touchmove'].forEach(t => addEventListener(t, e => { if (!e.target.closest || !e.target.closest('#rv-panel')) hold = null; }, { passive: true })); // the reader scrolls: let go
   function setOpen(on, keep) {
     const p = $('#rv-panel');
     const change = () => { p.classList.toggle('rv-open', on); root.classList.toggle('rv-push', on); };
@@ -187,7 +219,7 @@
     cur = el; replyTo = null; $('#rv-cancel').hidden = true; if (el && el.classList) el.classList.add('rv-on');
     $('#rv-lab').textContent = '→ ' + labelOf(el || GLOBAL); $('#rv-q').hidden = !q; $('#rv-q').textContent = q || '';
     tab = t || 'here'; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.classList.toggle('rv-sel', b.dataset.t === tab));
-    setOpen(true, el); render(); setTimeout(() => $('#rv-text').focus(), 50);
+    setOpen(true, el); render(); setTimeout(() => $('#rv-text').focus({ preventScroll: true }), 50);
   }
   // reply mode: the form writes into that comment's thread until it is sent or cancelled
   function startReply(id) {

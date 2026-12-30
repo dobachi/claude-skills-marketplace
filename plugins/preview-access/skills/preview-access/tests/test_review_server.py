@@ -114,8 +114,8 @@ class Server(unittest.TestCase):
         an = {"text": "x" * 999, "prev": "前", "next": None, "junk": "z"}
         c = json.loads(req(self.base, "/_review/api/comments", {"page": "/", "target": "s/li1", "text": "t", "anchor": an})[2])
         self.assertEqual(c["anchor"], {"text": "x" * 400, "prev": "前", "next": ""})
-        r = json.loads(req(self.base, "/_review/api/comments", {"parent": c["id"], "text": "fixed", "at": "新しい本文"})[2])
-        self.assertEqual(r["at"], "新しい本文")
+        r = json.loads(req(self.base, "/_review/api/comments", {"parent": c["id"], "text": "fixed", "at": "新しい本文", "mark": True})[2])
+        self.assertEqual((r["at"], r["mark"]), ("新しい本文", True))
         d = json.loads(req(self.base, "/_review/api/comments", {"page": "/", "target": "s", "text": "t", "anchor": "bad"})[2])
         self.assertNotIn("anchor", d)
 

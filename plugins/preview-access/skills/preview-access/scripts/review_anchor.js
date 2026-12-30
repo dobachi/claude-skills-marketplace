@@ -23,7 +23,12 @@ const RVAnchor = (() => {
   // items: [{cid, text, fixed, nav}] in page order; fixed = the id was given by the page, not counted;
   // nav = a table of contents or menu, which repeats headings and is never where a comment moved to.
   // Returns {cid, how}: same | moved | edited (found) / guess (rewritten, position only) / gone.
+  // A comment whose mark was in the page and is not any more: what is only a guess then means the item was removed.
   function locate(c, items) {
+    const r = find(c, items);
+    return r.how === 'guess' && (c.replies || []).some(x => x.mark) ? { cid: r.cid, how: 'gone' } : r;
+  }
+  function find(c, items) {
     if (c.target === '_page') return { cid: '_page', how: 'same' };
     const said = [...(c.replies || [])].reverse().find(r => r.at); // whoever fixed it said where it is now
     if (said) {

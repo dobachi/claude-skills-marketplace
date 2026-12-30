@@ -184,7 +184,8 @@ The page can steer it: `data-cid` gives an item a stable id that survives rebuil
 anything numbered, such as findings or fact ids), `data-clabel` its label, `data-rv-skip` excludes a
 subtree. Without `data-cid`, ids are positional (`<anchor id>/<tag><n>`) and shift when an item is
 added above. The page then finds a comment's item by its text, which works for moved and lightly
-edited items. An item rewritten from scratch needs `at` in the reply (below) or a `data-cid`.
+edited items. An item rewritten from scratch needs a mark in the source, or `at` in the reply (both
+below), or a `data-cid`.
 
 Rules for this mode:
 
@@ -196,7 +197,20 @@ Rules for this mode:
 - Answer on the page as a **reply** (`parent` = the comment's id, from the watcher's line or the
   GET API), never as a new comment on an item you pick: positional ids shift, and a guessed target
   puts the answer under the wrong item.
-- **After changing the page for a comment, put `at` in the reply**: a phrase copied from the rendered
+- **When you change a Markdown source for a comment, write the comment's id into it.** This is what
+  makes the link certain; everything else is matching.
+
+  ```bash
+  python3 scripts/comment_marks.py add doc.md <comment id> --at "<phrase on one source line of the item>"
+  # rebuild, then reply with "mark": true
+  python3 scripts/comment_marks.py check SITE_DIR/.reviews/comments.jsonl SITE_DIR     # exit 1: a mark was lost, doubled or strays
+  ```
+
+  It inserts `<span id="rv-<comment id>"></span>`, which shows nothing in the output. Mark only items
+  that have a comment. When you later edit that text, keep the mark with it: move it along, leave it on
+  the part that still answers the comment when you split the item, delete it only with the item. It
+  edits the user's document, so tell them the first time, and skip it if they want the source clean.
+- **Where the source cannot take a mark** (a deck, Word, HTML built by a tool), put `at` in the reply: a phrase copied from the rendered
   text of the item that now answers it, long enough to occur once. The comment's link then lands
   there even if the item was rewritten or moved to another section. Hand over
   `page.html#rvc=<comment id>`, not `#rv=` with a positional id.

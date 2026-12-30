@@ -21,13 +21,14 @@ What it does:
     unless a comment is being written.
   - A comment may carry "anchor" {text, prev, next}: what the item and its neighbours said when it
     was written. The layer uses it to find the item again after the page is edited. A reply may carry
-    "at", a piece of the item's new text: the thread then points there.
+    "at", a piece of the item's new text: the thread then points there. "mark": true says the
+    comment's id was written into the source (comment_marks.py): a mark in the page beats all else.
   - Any path segment starting with "." (the store included) is never served.
 
 API (JSON):
   GET  /_review/api/comments[?page=/path.html]   current state, oldest first, each with "history" and "replies"
   POST /_review/api/comments           {page, target, label, quote, text, author[, anchor]}
-  POST /_review/api/comments           {parent: <comment id>, text, author[, at]}     a reply (404 if no such comment)
+  POST /_review/api/comments           {parent: <comment id>, text, author[, at, mark]}     a reply (404 if no such comment)
   POST /_review/api/comments/resolve   {id, resolved: true|false, author}
 
 Exit codes: 0 normal stop, 2 usage error (DIR missing, store not writable).
@@ -172,6 +173,8 @@ def make_handler(root, store):
                              label=top[parent].get("label", ""), quote="")
                     if d.get("at"):
                         c["at"] = str(d["at"])[:300]
+                    if d.get("mark") is True:
+                        c["mark"] = True
                     append(store, {"op": "add", "id": c["id"], "c": c})
                     return self._json(200, c)
                 an = d.get("anchor")
