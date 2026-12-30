@@ -110,6 +110,12 @@
   const root = document.documentElement;
   const topInset = () => { const h = $('#quarto-header'); return h && getComputedStyle(h).position === 'fixed' ? Math.max(0, h.getBoundingClientRect().bottom) : 0; };
   const onScreen = el => { const r = el.getBoundingClientRect(); return r.bottom > topInset() && r.top < innerHeight; };
+  // bring an item up: in the middle, or from its beginning when it is too tall for that (the middle would hide where it starts)
+  function show(el) {
+    if (el.getBoundingClientRect().height <= innerHeight * .7) return el.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const was = el.style.scrollMarginTop; el.style.scrollMarginTop = Math.round(Math.max(topInset() + 12, innerHeight * .15)) + 'px';
+    el.scrollIntoView({ block: 'start', behavior: 'instant' }); el.style.scrollMarginTop = was;
+  }
   let hold = null;
   const fit = () => { // the panel's width is known at once, the page's padding only after its transition
     const open = $('#rv-panel').classList.contains('rv-open');
@@ -142,27 +148,30 @@
     const e = document.elementFromPoint(r.left + r.width * .3, y); return e && el.contains(e) ? e : el;
   }
   // apply a change that reflows the page, holding what is being read where it is on screen
-  function reflow(change, keep) {
+  function reflow(change, keep, jump) { // jump: just scrolled to "keep", so its beginning is what stays
     // a change on top of one still settling (dragging, a quick open and close) goes on holding the same spot
-    const at = hold && hold.keep === keep ? hold.at : gaze(keep), y = hold && hold.keep === keep ? hold.y : at ? at.getBoundingClientRect().top : 0;
-    const me = hold = { at, y, keep }, t0 = performance.now(); let told = false;
+    const at = hold && hold.keep === keep ? hold.at : jump && keep ? keep : gaze(keep), y = hold && hold.keep === keep ? hold.y : at ? at.getBoundingClientRect().top : 0;
+    const me = hold = { at, y, keep }, t0 = performance.now(); let told = false, tall = 0, still = 0;
     change(); fit();
     const step = now => {
       if (hold !== me) return;
-      if (at) { const d = at.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) scrollBy({ top: d, behavior: 'instant' }); }
+      if (at) { const d = at.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) { scrollBy({ top: d, behavior: 'instant' }); still = -1; } }
+      if (root.scrollHeight !== tall || (root.getAnimations && root.getAnimations().length)) { tall = root.scrollHeight; still = -1; }
+      still++;
       if (now - t0 >= 320 && !told) { told = true; dispatchEvent(new Event('resize')); } // the page's own scripts lay out for the new width
-      if (now - t0 < 450) { requestAnimationFrame(step); return; }
+      // a long page on a busy machine takes longer than the transition's nominal time: go on until the layout has come to rest
+      if (now - t0 < 450 || (still < 6 && now - t0 < 4000)) { requestAnimationFrame(step); return; }
       hold = null;
-      if (keep && $('#rv-panel').classList.contains('rv-open') && !onScreen(keep)) keep.scrollIntoView({ block: 'center', behavior: 'instant' });
+      if (keep && $('#rv-panel').classList.contains('rv-open') && !onScreen(keep)) show(keep);
     };
     requestAnimationFrame(step);
   }
   ['wheel', 'touchmove'].forEach(t => addEventListener(t, e => { if (!e.target.closest || !e.target.closest('#rv-panel')) hold = null; }, { passive: true })); // the reader scrolls: let go
-  function setOpen(on, keep) {
+  function setOpen(on, keep, jump) {
     const p = $('#rv-panel');
     const change = () => { p.classList.toggle('rv-open', on); root.classList.toggle('rv-push', on); };
-    if (p.classList.contains('rv-open') !== on) reflow(change, keep);
-    else if (on && keep && !onScreen(keep)) keep.scrollIntoView({ block: 'center', behavior: 'instant' });
+    if (p.classList.contains('rv-open') !== on) reflow(change, keep, jump);
+    else if (on && keep && !onScreen(keep)) show(keep);
   }
   const panelWidth = () => $('#rv-panel').getBoundingClientRect().width;
   const setWidth = w => { w = Math.round(Math.max(280, Math.min(w, innerWidth * 0.6))); root.style.setProperty('--rv-w', w + 'px'); return w; };
@@ -212,18 +221,18 @@
   }
   function go(id, gid) {
     const el = byId[id];
-    if (el) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } el.dispatchEvent(new CustomEvent('rv-show', { bubbles: true })); el.scrollIntoView({ block: 'center', behavior: 'instant' }); }
-    select(el || null, '');
+    if (el) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } el.dispatchEvent(new CustomEvent('rv-show', { bubbles: true })); hold = null; show(el); }
+    select(el || null, '', '', true);
     // the comment that was clicked: bring it into view in the list and mark it, so it is found among the others on that item
     const c = gid && $('#rv-list').querySelector('.rv-c[data-id="' + CSS.escape(gid) + '"]');
     if (c) { c.classList.add('rv-hit'); c.scrollIntoView({ block: 'nearest' }); setTimeout(() => c.classList.remove('rv-hit'), 2500); }
   }
-  function select(el, q, t) {
+  function select(el, q, t, jump) {
     document.querySelectorAll('.rv-on').forEach(x => x.classList.remove('rv-on'));
     cur = el; replyTo = null; $('#rv-cancel').hidden = true; if (el && el.classList) el.classList.add('rv-on');
     $('#rv-lab').textContent = '→ ' + labelOf(el || GLOBAL); $('#rv-q').hidden = !q; $('#rv-q').textContent = q || '';
     tab = t || 'here'; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.classList.toggle('rv-sel', b.dataset.t === tab));
-    setOpen(true, el); render(); setTimeout(() => $('#rv-text').focus({ preventScroll: true }), 50);
+    setOpen(true, el, jump); render(); setTimeout(() => $('#rv-text').focus({ preventScroll: true }), 50);
   }
   // reply mode: the form writes into that comment's thread until it is sent or cancelled
   function startReply(id) {

@@ -174,6 +174,42 @@ class Loop(unittest.TestCase):
             g.wait_for_timeout(700)
             self.assertAlmostEqual(top(), y, delta=40, msg=b)
 
+    def test_link_to_an_item_taller_than_the_window_shows_its_beginning(self):
+        d = os.path.join(self.out, "j")
+        os.makedirs(d)
+        ids = ["abcdef100%d" % i for i in range(2)]
+        long = "画面に収まらない長い項目の文章。" * 300
+        with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
+            f.write('<html><body>%s<ul><li><span id="rv-%s"></span>長い項目。%s</li><li><span id="rv-%s"></span>短い項目</li></ul>%s</body></html>'
+                    % ("<p>前の段落</p>" * 60, ids[0], long, ids[1], "<p>後の段落</p>" * 60))
+        with open(self.store, "w", encoding="utf-8") as f:
+            for i in ids:
+                f.write(json.dumps({"op": "add", "id": i, "c": {"id": i, "ts": "1", "page": "/j/", "target": "s/li1", "label": "x", "text": "t"}}) + "\n")
+        g = self.page
+        for w in (1400, 1000, 390):
+            g.set_viewport_size({"width": w, "height": 800})
+            for i, (lo, hi) in zip(ids, ((60, 200), (300, 500))):
+                g.goto(self.url + "j/?%d%s#rvc=%s" % (w, i, i))
+                g.wait_for_selector(".rv-on")
+                g.wait_for_timeout(700)
+                y = g.evaluate("document.querySelector('.rv-on').getBoundingClientRect().top")
+                self.assertTrue(lo <= y <= hi, "%s at %dpx: top at %d" % (i, w, y))
+        self.assertEqual(self.errors, [])
+
+    def test_place_is_held_until_a_slow_page_has_come_to_rest(self):
+        d = os.path.join(self.out, "w")
+        os.makedirs(d)
+        with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:  # the padding goes on changing for 1.2 s, as on a busy machine
+            f.write('<html><head><style>html.rv-host{transition:padding-right 1.2s linear!important}</style></head><body>%s</body></html>'
+                    % "".join('<p id="p%d">%s</p>' % (i, "幅が変わると折り返しも変わる段落。" * 40) for i in range(60)))
+        g = self.page
+        g.set_viewport_size({"width": 1000, "height": 800})
+        g.goto(self.url + "w/#rv=p45")
+        g.wait_for_selector(".rv-on")
+        y = g.evaluate("document.querySelector('.rv-on').getBoundingClientRect().top")
+        g.wait_for_timeout(2000)
+        self.assertAlmostEqual(g.evaluate("document.querySelector('.rv-on').getBoundingClientRect().top"), y, delta=40)
+
     def test_sheets_frozen_cells_and_links(self):
         self.build(0, BOOK)
         g = self.page
