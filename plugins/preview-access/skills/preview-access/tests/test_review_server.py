@@ -61,7 +61,8 @@ class Server(unittest.TestCase):
     def test_non_html_untouched_and_assets_served(self):
         _, _, b = req(self.base, "/data.json")
         self.assertEqual(b.strip(), b'{"not":"html"}')
-        for p in ("/_review/layer.js", "/_review/layer.css"):
+        for p in ("/_review/layer.js", "/_review/layer.css", "/_review/zoom.js"):
+            self.assertIn(p.encode(), review_server.TAG)
             st, _, b = req(self.base, p)
             self.assertEqual(st, 200)
             self.assertGreater(len(b), 500)
@@ -108,6 +109,18 @@ class Server(unittest.TestCase):
         self.assertEqual(len(got), 1, "a reply is not a top-level comment")
         self.assertEqual([r["text"] for r in got[0]["replies"]], ["a"])
         self.assertEqual(req(self.base, "/_review/api/comments/resolve", {"id": rep["id"]})[0], 404, "a reply is resolved with its thread, not alone")
+
+    def test_anchor_and_reply_at_are_kept_and_bounded(self):
+        an = {"text": "x" * 999, "prev": "前", "next": None, "junk": "z"}
+        c = json.loads(req(self.base, "/_review/api/comments", {"page": "/", "target": "s/li1", "text": "t", "anchor": an})[2])
+        self.assertEqual(c["anchor"], {"text": "x" * 400, "prev": "前", "next": ""})
+        r = json.loads(req(self.base, "/_review/api/comments", {"parent": c["id"], "text": "fixed", "at": "新しい本文"})[2])
+        self.assertEqual(r["at"], "新しい本文")
+        d = json.loads(req(self.base, "/_review/api/comments", {"page": "/", "target": "s", "text": "t", "anchor": "bad"})[2])
+        self.assertNotIn("anchor", d)
+
+    def test_layer_js_carries_the_anchor_finder(self):
+        self.assertIn(b"const RVAnchor", req(self.base, "/_review/layer.js")[2])
 
     def test_reply_to_unknown_parent_refused(self):
         self.assertEqual(req(self.base, "/_review/api/comments", {"parent": "nope", "text": "a"})[0], 404)

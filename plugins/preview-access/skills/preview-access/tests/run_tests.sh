@@ -18,6 +18,9 @@ for p in "${pids[@]}"; do
   echo "== test_${p#*:}.py"; cat "$log/${p#*:}"
 done
 if command -v node >/dev/null 2>&1; then
-  node --check "$here/../scripts/review_layer.js" && echo "review_layer.js: syntax OK" || fail=1
+  for f in review_anchor.js review_layer.js image_zoom.js; do
+    node --check "$here/../scripts/$f" && echo "$f: syntax OK" || fail=1
+  done
+  node "$here/test_review_anchor.js" || fail=1
 fi
 exit "$fail"

@@ -11,16 +11,18 @@
   const JA = (document.documentElement.lang || navigator.language || '').toLowerCase().startsWith('ja');
   const T = JA ? {
     fab: 'コメント', title: 'コメント', export: 'Markdown で書き出す', close: '閉じる', here: 'この箇所', open: '未解決', all: 'すべて',
-    hint: '項目の 💬 を押すか、ページ全体へのコメントを書く', ph: 'コメント（Ctrl+Enter で送信、Esc で閉じる）', name: '名前（任意）', send: '送信', stale: 'このページは更新された。', reload: '再読み込み', gone: '（この場所は今のページに無い）',
+    hint: '項目の 💬 を押すか、ページ全体へのコメントを書く', ph: 'コメント（Ctrl+Enter で送信、Esc で閉じる）', name: '名前（任意）', send: '送信', stale: 'このページは更新された。', reload: '再読み込み',
     resolve: '解決', reopen: '未解決に戻す', reply: '返事', replyTo: '↳ 返事: ', cancel: '取り消す', anon: '名前なし', none: 'コメントはまだ無い。', page: 'ページ全体', item: 'この項目にコメント',
     grip: 'コメント欄の幅を変える（ドラッグ、または左右キー。ダブルクリックで戻す）',
+    guess: '書いた後に内容が変わった。位置は推定', gone: '書いた項目は今のページに無い', was: '元の箇所: ',
     offline: 'コメント用のサーバーにつながっていない。コメントはこのブラウザの中だけに保存される。「Markdown で書き出す」で渡してほしい。',
     h: { add: '記入', resolve: '解決', reopen: '未解決に戻す' }, mdTitle: 'へのコメント', res: '[解決] '
   } : {
     fab: 'Comments', title: 'Comments', export: 'Export Markdown', close: 'Close', here: 'Here', open: 'Open', all: 'All',
-    hint: 'Press 💬 on an item, or write about the whole page', ph: 'Comment (Ctrl+Enter to send, Esc to close)', name: 'Name (optional)', send: 'Send', stale: 'This page was rebuilt.', reload: 'Reload', gone: ' (no longer on the page)',
+    hint: 'Press 💬 on an item, or write about the whole page', ph: 'Comment (Ctrl+Enter to send, Esc to close)', name: 'Name (optional)', send: 'Send', stale: 'This page was rebuilt.', reload: 'Reload',
     resolve: 'Resolve', reopen: 'Reopen', reply: 'Reply', replyTo: '↳ Reply to: ', cancel: 'Cancel', anon: 'anonymous', none: 'No comments yet.', page: 'Whole page', item: 'Comment on this item',
     grip: 'Resize the comment panel (drag or arrow keys; double-click to reset)',
+    guess: 'Rewritten since; the position is a guess', gone: 'The item is no longer on this page', was: 'Was: ',
     offline: 'Not connected to the comment server. Comments stay in this browser only; use Export to hand them over.',
     h: { add: 'added', resolve: 'resolved', reopen: 'reopened' }, mdTitle: ' — comments', res: '[resolved] '
   };
@@ -35,7 +37,7 @@
 
   // ---- give every item a stable id and a button
   const anchorOf = el => { let a = el.parentElement; while (a && a !== document.body) { if (a.id && !a.closest(SKIP)) return a; a = a.parentElement; } return null; };
-  const counters = {};
+  const counters = {}, counted = new Set();
   // a paragraph inside a list item, a table row or a quote belongs to that outer item; icons inside links and buttons are not items
   const OUTER = 'li,dt,dd,blockquote,caption,tbody tr';
   const items = [...document.body.querySelectorAll(ITEM)].filter(el => !el.closest(SKIP) && !el.closest('[data-rv-click]') &&
@@ -48,7 +50,7 @@
     if (!cid) {
       // a heading that opens an anchored block speaks for that block
       if (/^H[1-6]$/.test(el.tagName) && a && !byId[a.id] && a.querySelector('h1,h2,h3,h4,h5,h6') === el) cid = a.id;
-      else { const base = a ? a.id : 'body', k = base + '/' + el.tagName.toLowerCase(); counters[k] = (counters[k] || 0) + 1; cid = k + counters[k]; }
+      else { const base = a ? a.id : 'body', k = base + '/' + el.tagName.toLowerCase(); counters[k] = (counters[k] || 0) + 1; cid = k + counters[k]; counted.add(cid); }
     }
     el.dataset.cid = cid;
     const head = a && a.querySelector('h1,h2,h3,h4,h5,h6');
@@ -73,6 +75,17 @@
   document.querySelectorAll('[data-rv-for]').forEach(b => { b.hidden = false; b.addEventListener('click', () => { const el = byId[b.dataset.rvFor]; if (el) select(el, ''); }); });
   // a cell's label is taken when it is used: thousands of them are not worth preparing
   const labelOf = el => { const d = el.dataset; if (d.clabel) return d.clabel; const t = txt(el); return d.cid.replace('/', '!') + (t ? ': ' + (t.length > 60 ? t.slice(0, 60) + '…' : t) : ''); };
+  // ---- find a comment's item again after the page was edited (review_anchor.js)
+  const say = el => txt(el) || (el.tagName === 'IMG' && !/^data:/.test(el.src) ? el.src.split('/').pop() : '');
+  // slide ids (s9, p9) are page numbers: they move like any counted id
+  const PLACES = items.map(el => ({ cid: el.dataset.cid, text: say(el), nav: !!el.closest('nav,[role=navigation],[role=doc-toc]'), fixed: !counted.has(el.dataset.cid) && !/^[sp]\d+$/.test(el.dataset.cid) }));
+  // a server started before review_anchor.js existed serves this file alone: comments then stay on their ids
+  const FINDER = typeof RVAnchor === 'undefined' ? null : RVAnchor;
+  // in a spreadsheet the cell address is the identity: another cell that says the same is not the same cell
+  const GRID = !!document.querySelector('[data-rv-click]');
+  const found = new WeakMap();
+  const loc = c => { const n = (c.replies || []).length, f = found.get(c); if (f && f.n === n) return f; const r = { ...(FINDER && !GRID ? FINDER.locate(c, PLACES) : { cid: c.target, how: c.target === '_page' || byId[c.target] ? 'same' : 'gone' }), n }; found.set(c, r); return r; };
+  const anchorFor = el => { const i = items.indexOf(el); if (i < 0) return undefined; const t = (j, n) => PLACES[j] ? PLACES[j].text.slice(0, n) : ''; return { text: t(i, 400), prev: t(i - 1, 200), next: t(i + 1, 200) }; };
 
   // ---- panel
   const wrap = document.createElement('div');
@@ -142,7 +155,7 @@
     catch (e) { online = false; CM = JSON.parse(localStorage.getItem('rv-local:' + PAGE) || '[]'); }
     $('#rv-warn').innerHTML = online ? '' : `<div class="rv-warn">${T.offline}</div>`; render();
   }
-  const under = (c, id) => c.target === id || c.target.startsWith(id + '/');
+  const under = (c, id) => { const t = loc(c).cid; return t === id || t.startsWith(id + '/'); };
   function render() {
     const open = CM.filter(c => !c.resolved); $('#rv-n').textContent = open.length;
     document.querySelectorAll('.rv-i').forEach(b => {
@@ -151,12 +164,12 @@
       b.querySelector('span').textContent = n || ''; b.classList.toggle('rv-has', n > 0); b.classList.toggle('rv-cur', !!cur && cur.dataset.cid === id);
     });
     document.querySelectorAll('.rv-mark').forEach(x => x.classList.remove('rv-mark'));
-    open.forEach(c => { const el = byId[c.target]; if (el && el.closest('[data-rv-click]')) el.classList.add('rv-mark'); });
+    open.forEach(c => { const el = byId[loc(c).cid]; if (el && el.closest('[data-rv-click]')) el.classList.add('rv-mark'); });
     const hid = (cur || GLOBAL).dataset.cid;
     let L = tab === 'here' ? CM.filter(c => hid === '_page' ? c.target === '_page' : under(c, hid)) : tab === 'open' ? open : CM;
     L = [...L].reverse();
-    const meta = (c, top) => `<div class="rv-m"><b>${esc(c.author || T.anon)}</b><span>${esc((c.ts || '').replace('T', ' '))}</span>${top && (tab !== 'here' || c.target !== hid) ? `<a data-go="${esc(c.target)}" data-gid="${esc(c.id)}">${esc(c.label || c.target)}</a>${c.target !== '_page' && !byId[c.target] ? T.gone : ''}` : ''}<span class="rv-sp"></span>${top ? `<a data-rep="${esc(c.id)}">${T.reply}</a><a data-res="${esc(c.id)}" data-v="${c.resolved ? 0 : 1}">${c.resolved ? T.reopen : T.resolve}</a>` : ''}</div>`;
-    $('#rv-list').innerHTML = L.length ? L.map(c => `<div class="rv-c${c.resolved ? ' rv-res' : ''}${replyTo && replyTo.id === c.id ? ' rv-replying' : ''}" data-id="${esc(c.id)}">${meta(c, true)}${c.quote ? `<div class="rv-q">${esc(c.quote)}</div>` : ''}<div class="rv-t">${esc(c.text)}</div>${(c.history || []).length > 1 ? `<div class="rv-hist">${c.history.map(h => esc((T.h[h.op] || h.op) + ' ' + (h.ts || '').replace('T', ' ') + (h.by ? ' ' + h.by : ''))).join(' → ')}</div>` : ''}${(c.replies || []).map(r => `<div class="rv-r" data-id="${esc(r.id)}">${meta(r, false)}<div class="rv-t">${esc(r.text)}</div></div>`).join('')}</div>`).join('') : `<p class="rv-empty">${T.none}</p>`;
+    const meta = (c, top) => `<div class="rv-m"><b>${esc(c.author || T.anon)}</b><span>${esc((c.ts || '').replace('T', ' '))}</span>${top && (tab !== 'here' || loc(c).cid !== hid) ? `<a data-go="${esc(loc(c).cid)}" data-gid="${esc(c.id)}">${esc(c.label || c.target)}</a>` : ''}<span class="rv-sp"></span>${top ? `<a data-rep="${esc(c.id)}">${T.reply}</a><a data-res="${esc(c.id)}" data-v="${c.resolved ? 0 : 1}">${c.resolved ? T.reopen : T.resolve}</a>` : ''}</div>`;
+    $('#rv-list').innerHTML = L.length ? L.map(c => `<div class="rv-c${c.resolved ? ' rv-res' : ''}${replyTo && replyTo.id === c.id ? ' rv-replying' : ''}" data-id="${esc(c.id)}">${meta(c, true)}${T[loc(c).how] ? `<div class="rv-moved">${T[loc(c).how]}${tab === 'here' ? '<br>' + T.was + esc(c.label || c.target) : ''}</div>` : ''}${c.quote ? `<div class="rv-q">${esc(c.quote)}</div>` : ''}<div class="rv-t">${esc(c.text)}</div>${(c.history || []).length > 1 ? `<div class="rv-hist">${c.history.map(h => esc((T.h[h.op] || h.op) + ' ' + (h.ts || '').replace('T', ' ') + (h.by ? ' ' + h.by : ''))).join(' → ')}</div>` : ''}${(c.replies || []).map(r => `<div class="rv-r" data-id="${esc(r.id)}">${meta(r, false)}<div class="rv-t">${esc(r.text)}</div></div>`).join('')}</div>`).join('') : `<p class="rv-empty">${T.none}</p>`;
     $('#rv-list').querySelectorAll('[data-go]').forEach(a => a.onclick = () => go(a.dataset.go, a.dataset.gid));
     $('#rv-list').querySelectorAll('[data-res]').forEach(a => a.onclick = () => resolve(a.dataset.res, a.dataset.v === '1'));
     $('#rv-list').querySelectorAll('[data-rep]').forEach(a => a.onclick = () => startReply(a.dataset.rep));
@@ -195,7 +208,7 @@
       (p.replies = p.replies || []).push(r); if (!online) saveLocal();
       $('#rv-text').value = ''; cancelReply(); return;
     }
-    const body = { page: PAGE, target: t.dataset.cid, label: labelOf(t), quote: $('#rv-q').hidden ? '' : $('#rv-q').textContent, text, author };
+    const body = { page: PAGE, target: t.dataset.cid, label: labelOf(t), quote: $('#rv-q').hidden ? '' : $('#rv-q').textContent, text, author, anchor: anchorFor(cur) };
     if (online) { try { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw 0; CM.push(await r.json()); } catch (e) { online = false; } }
     if (!online) { const ts = lt(); CM.push({ ...body, id: Math.random().toString(36).slice(2, 12), ts, resolved: false, history: [{ op: 'add', ts, by: author }] }); saveLocal(); }
     $('#rv-text').value = ''; $('#rv-q').hidden = true; render();
@@ -222,13 +235,17 @@
   $('#rv-send').onclick = send; $('#rv-text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send(); });
   $('#rv-exp').onclick = exportMd;
   document.querySelectorAll('#rv-panel .rv-tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; document.querySelectorAll('#rv-panel .rv-tabs button').forEach(x => x.classList.toggle('rv-sel', x === b)); render(); });
-  const h = location.hash.match(/^#rv=(.+)$/);
+  function fromHash() { // #rvc=<comment id> follows the comment; #rv=<item id> is only as stable as the id
+    const h = location.hash.match(/^#rvc?=(.+)$/); if (!h) return; const id = decodeURIComponent(h[1]);
+    if (!location.hash.startsWith('#rvc=')) return go(id);
+    const c = CM.find(x => x.id === id || (x.replies || []).some(r => r.id === id)); if (c) go(loc(c).cid, c.id);
+  }
   // ---- a rebuilt page: reload where nothing is lost by it, else offer it. The open panel and its item come back.
   const KEEP = 'rv-keep:' + PAGE, live = root.hasAttribute('data-rv-live');
   let kept = null, tag = null;
   try { kept = JSON.parse(sessionStorage.getItem(KEEP)); sessionStorage.removeItem(KEEP); } catch (e) { }
   function reload() {
-    sessionStorage.setItem(KEEP, JSON.stringify({ open: $('#rv-panel').classList.contains('rv-open'), cid: cur && cur.dataset.cid, tab, text: $('#rv-text').value, reply: replyTo && replyTo.id }));
+    sessionStorage.setItem(KEEP, JSON.stringify({ open: $('#rv-panel').classList.contains('rv-open'), at: cur && { target: cur.dataset.cid, label: labelOf(cur), anchor: anchorFor(cur) }, tab, text: $('#rv-text').value, reply: replyTo && replyTo.id }));
     location.reload();
   }
   $('#rv-stale a').onclick = reload;
@@ -245,9 +262,10 @@
   }
   setInterval(fresh, live ? 2000 : 15000); document.addEventListener('visibilitychange', fresh); fresh();
   load().then(() => {
-    if (kept && kept.open) { select(byId[kept.cid] || null, '', kept.tab); if (kept.reply) startReply(kept.reply); $('#rv-text').value = kept.text || ''; }
-    else if (h) go(decodeURIComponent(h[1]));
+    if (kept && kept.open) { select(kept.at && byId[loc(kept.at).cid] || null, '', kept.tab); if (kept.reply) startReply(kept.reply); $('#rv-text').value = kept.text || ''; }
+    else fromHash();
   });
+  addEventListener('hashchange', fromHash);
   setInterval(() => {
     if (!online || document.hidden) return;
     fetch(API + '?page=' + encodeURIComponent(PAGE), { cache: 'no-store' }).then(r => r.json()).then(d => {

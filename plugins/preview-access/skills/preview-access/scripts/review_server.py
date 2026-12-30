@@ -9,6 +9,7 @@ What it does:
     (so a reload always shows the latest build).
   - Every HTML page it serves gets the comment layer injected before </body>
     (/_review/layer.css and /_review/layer.js). The files on disk are not changed.
+  - The same injection adds /_review/zoom.js: clicking an image shows it over the whole window.
   - Comments are stored append-only in STORE (default DIR/.reviews/comments.jsonl):
     one JSON line per operation (add, resolve, reopen). Nothing is ever deleted,
     so the file is the history.
@@ -18,12 +19,15 @@ What it does:
   - HTML responses carry an ETag made from the file's time and size. The layer polls it and offers
     a reload when the page was rebuilt; a page with data-rv-live on <html> reloads by itself,
     unless a comment is being written.
+  - A comment may carry "anchor" {text, prev, next}: what the item and its neighbours said when it
+    was written. The layer uses it to find the item again after the page is edited. A reply may carry
+    "at", a piece of the item's new text: the thread then points there.
   - Any path segment starting with "." (the store included) is never served.
 
 API (JSON):
   GET  /_review/api/comments[?page=/path.html]   current state, oldest first, each with "history" and "replies"
-  POST /_review/api/comments           {page, target, label, quote, text, author}
-  POST /_review/api/comments           {parent: <comment id>, text, author}     a reply (404 if no such comment)
+  POST /_review/api/comments           {page, target, label, quote, text, author[, anchor]}
+  POST /_review/api/comments           {parent: <comment id>, text, author[, at]}     a reply (404 if no such comment)
   POST /_review/api/comments/resolve   {id, resolved: true|false, author}
 
 Exit codes: 0 normal stop, 2 usage error (DIR missing, store not writable).
@@ -34,9 +38,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs, unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ASSETS = {"/_review/layer.js": ("review_layer.js", "application/javascript; charset=utf-8"),
-          "/_review/layer.css": ("review_layer.css", "text/css; charset=utf-8")}
-TAG = b'<link rel="stylesheet" href="/_review/layer.css"><script src="/_review/layer.js" defer></script>'
+ASSETS = {"/_review/layer.js": (("review_anchor.js", "review_layer.js"), "application/javascript; charset=utf-8"),
+          "/_review/zoom.js": (("image_zoom.js",), "application/javascript; charset=utf-8"),
+          "/_review/layer.css": (("review_layer.css",), "text/css; charset=utf-8")}
+TAG = (b'<link rel="stylesheet" href="/_review/layer.css"><script src="/_review/layer.js" defer></script>'
+       b'<script src="/_review/zoom.js" defer></script>')
 LOCK = threading.Lock()
 MAXLEN = 4000
 
@@ -113,9 +119,12 @@ def make_handler(root, store):
                 q = parse_qs(u.query)
                 return self._json(200, load(store, q["page"][0] if "page" in q else None))
             if p in ASSETS:
-                name, ctype = ASSETS[p]
-                with open(os.path.join(HERE, name), "rb") as f:
-                    return self._send(200, f.read(), ctype)
+                names, ctype = ASSETS[p]
+                body = b""
+                for name in names:
+                    with open(os.path.join(HERE, name), "rb") as f:
+                        body += f.read()
+                return self._send(200, body, ctype)
             if self._hidden(p):
                 return self._json(404, {"error": "not found"})
             fs = self.translate_path(p)
@@ -161,8 +170,13 @@ def make_handler(root, store):
                     # a reply sits where its parent sits, whatever the client sent
                     c.update(parent=parent, page=top[parent].get("page", ""), target=top[parent].get("target", ""),
                              label=top[parent].get("label", ""), quote="")
+                    if d.get("at"):
+                        c["at"] = str(d["at"])[:300]
                     append(store, {"op": "add", "id": c["id"], "c": c})
                     return self._json(200, c)
+                an = d.get("anchor")
+                if isinstance(an, dict):
+                    c["anchor"] = {k: str(an.get(k) or "")[:n] for k, n in (("text", 400), ("prev", 200), ("next", 200))}
                 append(store, {"op": "add", "id": c["id"], "c": c})
                 return self._json(200, {**c, "resolved": False, "replies": [],
                                         "history": [{"op": "add", "ts": c["ts"], "by": c["author"]}]})

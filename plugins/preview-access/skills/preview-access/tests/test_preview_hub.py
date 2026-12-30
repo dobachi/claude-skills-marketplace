@@ -150,7 +150,7 @@ class Hub(unittest.TestCase):
         r = self.hub(fx("arch.drawio"), "--drawio", "svg")
         self.assertEqual(r.returncode, 0, r.stderr)
         page = self.read("arch-drawio/index.html")
-        self.assertNotIn("<script", page, "an exported diagram must not depend on the network")
+        self.assertNotIn("<script src", page, "an exported diagram must not depend on the network")
         for n, name in ((1, "全体"), (2, "詳細")):
             self.assertIn('id="p%d"' % n, page)
             self.assertIn(name, page)
@@ -166,6 +166,14 @@ class Hub(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("data-mxgraph=", self.read("arch-drawio/index.html"))
         self.assertIn("online viewer", self.entries()[0]["note"])
+
+    def test_made_pages_carry_image_zoom_and_copied_ones_are_untouched(self):
+        self.assertEqual(self.hub(fx("memo.md"), fx("arch.drawio"), SITE, "--drawio", "viewer").returncode, 0)
+        for rel in ("memo-md/index.html", "arch-drawio/index.html"):
+            self.assertEqual(self.read(rel).count("window.__pzLoaded = true"), 1, rel)
+        self.assertNotIn("__pzLoaded", self.read("site/index.html"))
+        self.assertNotIn("__pzLoaded", self.read("index.html"))
+        self.assertEqual([f for f in os.listdir(os.path.join(self.out, "memo-md")) if f.startswith(".")], [])
 
     # defect
     def test_unconvertible_input_exits_1_and_stays_out(self):

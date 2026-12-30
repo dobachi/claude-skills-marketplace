@@ -32,6 +32,9 @@ What it does:
   directory with index.html       copied whole                              -
   .pdf, images, anything else     copied; the link opens the file           -
 
+  On every page made here (not on copied HTML or sites), clicking an image shows it over the whole
+  window; the script for it (image_zoom.js) is inlined. review_server.py adds it to any page it serves.
+
   A deck made with pptx-build has a richer preview (notes, per-slide comments): build it with
   pptx-build's preview_web.sh into a folder and pass that folder as INPUT.
 
@@ -72,6 +75,11 @@ ul.hub a.t{font-weight:600;font-size:1.05rem;text-decoration:none;overflow-wrap:
 """
 
 
+def zoom_script():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "image_zoom.js"), encoding="utf-8") as f:
+        return "<script>\n" + f.read() + "</script>\n"
+
+
 class Skip(Exception):
     """This input cannot be converted here; the message says why."""
 
@@ -81,7 +89,7 @@ def page(title, body, back=True):
     return ("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
             f"<title>{html.escape(title)}</title><style>{PAGE_CSS}</style></head>"
-            f"<body><main>{nav}{body}</main></body></html>\n")
+            f"<body><main>{nav}{body}</main>{zoom_script() if back else ""}</body></html>\n")
 
 
 def write(path, text):
@@ -119,14 +127,16 @@ BACK = '<p style="font-size:.875rem"><a href="../index.html">&larr; index</a></p
 
 
 def pandoc_page(args, out, title, cwd=None):
-    """Run pandoc into out/index.html, with the link back to the index above the body."""
-    back = os.path.join(out, ".back.html")
+    """Run pandoc into out/index.html, with the link back to the index above the body and image zoom below."""
+    back, zoom = os.path.join(out, ".back.html"), os.path.join(out, ".zoom.html")
     write(back, BACK)
+    write(zoom, zoom_script())
     try:
-        run([shutil.which("pandoc"), *args, "-t", "html5", "--standalone", "-B", back,
+        run([shutil.which("pandoc"), *args, "-t", "html5", "--standalone", "-B", back, "-A", zoom,
              "--metadata", "pagetitle=" + title, "-o", os.path.join(out, "index.html")], cwd=cwd)
     finally:
         os.remove(back)
+        os.remove(zoom)
 
 
 def md_title(src):
@@ -273,7 +283,8 @@ def conv_sheet(src, out, title, prev, max_rows, excel):
         changes, since = old["changes"], old["since"]
     if changes:
         text = xlsx_page.render(book, title, out, max_rows, changes=changes, stamp=since)[0]
-    write(os.path.join(out, "index.html"), text)
+    head, end, rest = text.rpartition("</body>")
+    write(os.path.join(out, "index.html"), head + zoom_script() + end + rest)
     write(os.path.join(out, CELLS), json.dumps({"cells": cells, "changes": changes, "since": since}, ensure_ascii=False))
     return "index.html", "; ".join([f"{len(book.sheets)} sheet(s)"] + warn)
 

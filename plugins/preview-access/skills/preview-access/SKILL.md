@@ -89,6 +89,10 @@ python3 scripts/review_server.py OUT --addr <addr> --port <port>     # or any st
   another copy of the viewer.
 - Served with `review_server.py`, every converted page and the index itself take comments. A slide
   is the item `pN`, an index row is its slug, so comments survive a rebuild.
+- **Clicking an image shows it over the whole window** on every page made here (a click on it
+  enlarges and back; Esc, × or the background closes). Copied HTML and sites are left as they are,
+  but `review_server.py` adds the same to every page it serves. Images inside links, icons, and pages
+  with their own viewer (pptx-build's preview) are left alone; `data-zoom-skip` excludes a subtree.
 - `OUT` holds copies of the inputs and `OUT/.hub.json` holds their paths on this machine.
   `review_server.py` never serves a dot-path; a plain static server does. To publish the folder
   (a Claude Artifact, an upload), leave `.hub.json` out and ask first, as in *Reach*.
@@ -162,7 +166,7 @@ python3 -u scripts/watch_comments.py SITE_DIR/.reviews/comments.jsonl --ignore-a
 
 # answer a comment in its own thread (the server copies page, item and label from the parent)
 curl -s -X POST http://<addr>:<port>/_review/api/comments -H 'Content-Type: application/json' \
-  -d '{"parent": "<comment id>", "text": "...", "author": "Claude"}'
+  -d '{"parent": "<comment id>", "text": "...", "author": "Claude", "at": "<a phrase from the item as it reads now>"}'
 ```
 
 | What the reviewer gets | Detail |
@@ -172,12 +176,15 @@ curl -s -X POST http://<addr>:<port>/_review/api/comments -H 'Content-Type: appl
 | Threads | *Reply* under each comment writes into that comment's thread; replies are listed under it and resolved with it |
 | History | Resolve and reopen are new lines, never edits: the store is append-only, and each comment shows its add → resolve → reopen trail |
 | Export | Markdown grouped by item, for a reviewer who cannot reach the server (the page then keeps comments in the browser and says so) |
-| Deep link | `page.html#rv=<item id>` opens the panel on that item |
+| Image zoom | Clicking an image shows it over the whole window; its 💬 still comments on it |
+| Deep link | `page.html#rvc=<comment id>` opens the comment on its item, wherever an edit moved it. `#rv=<item id>` opens an item by id |
+| Comments follow edits | A comment remembers what its item and the neighbours said, and is matched to the page again on every load. When only the position is left to go by, or the item is gone, the comment says so |
 
 The page can steer it: `data-cid` gives an item a stable id that survives rebuilds (use it for
 anything numbered, such as findings or fact ids), `data-clabel` its label, `data-rv-skip` excludes a
-subtree. Without `data-cid`, ids are positional (`<anchor id>/<tag><n>`): reordering the page
-moves old comments to neighbouring items, and the stored label is what still says what they meant.
+subtree. Without `data-cid`, ids are positional (`<anchor id>/<tag><n>`) and shift when an item is
+added above. The page then finds a comment's item by its text, which works for moved and lightly
+edited items. An item rewritten from scratch needs `at` in the reply (below) or a `data-cid`.
 
 Rules for this mode:
 
@@ -189,6 +196,10 @@ Rules for this mode:
 - Answer on the page as a **reply** (`parent` = the comment's id, from the watcher's line or the
   GET API), never as a new comment on an item you pick: positional ids shift, and a guessed target
   puts the answer under the wrong item.
+- **After changing the page for a comment, put `at` in the reply**: a phrase copied from the rendered
+  text of the item that now answers it, long enough to occur once. The comment's link then lands
+  there even if the item was rewritten or moved to another section. Hand over
+  `page.html#rvc=<comment id>`, not `#rv=` with a positional id.
 - Restarting the server keeps the comments: they live in the store, not in memory.
 - Decks built with pptx-build keep its own per-slide comments (`preview_web.sh --comments`).
 

@@ -84,6 +84,35 @@ class Loop(unittest.TestCase):
         g.wait_for_function("document.querySelector('[data-cid=\"S1/A1\"]').textContent === '3' && document.querySelector('#rv-text').value === '書きかけ'")
         self.assertEqual(self.errors, [])
 
+    def test_comment_follows_its_item_and_image_opens_full_window(self):
+        d = os.path.join(self.out, "p")
+        os.makedirs(d)
+        svg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 1'%3E%3Crect width='2' height='1'/%3E%3C/svg%3E"
+
+        def write(*lis):
+            with open(os.path.join(d, "index.html"), "w", encoding="utf-8") as f:
+                f.write('<html><body><section id="s"><h2>H</h2><ul>%s</ul><img width="200" src="%s" alt="fig"></section></body></html>'
+                        % ("".join("<li>%s</li>" % x for x in lis), svg))
+        write("最初の項目", "費用を入れていない")
+        g = self.page
+        g.goto(self.url + "p/")
+        g.locator("li .rv-i").nth(1).click()
+        g.fill("#rv-text", "なぜ？")
+        g.click("#rv-send")
+        g.wait_for_selector(".rv-c")
+        with open(self.store, encoding="utf-8") as f:
+            cid = json.loads(f.readline())["c"]["id"]
+        write("足した項目", "最初の項目", "費用を入れていない")
+        g.goto(self.url + "p/?2#rvc=" + cid)
+        g.wait_for_selector("li.rv-on")
+        self.assertIn("費用を入れていない", g.inner_text("li.rv-on"))
+        g.click("img")
+        self.assertEqual(g.locator("#pz[open]").count(), 1)
+        g.keyboard.press("Escape")
+        self.assertEqual(g.locator("#pz[open]").count(), 0)
+        self.assertTrue(self.panel(), "Esc closes the image, not the panel behind it")
+        self.assertEqual(self.errors, [])
+
     def test_sheets_frozen_cells_and_links(self):
         self.build(0, BOOK)
         g = self.page
