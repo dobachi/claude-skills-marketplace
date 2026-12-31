@@ -42,11 +42,6 @@ Titles **and body content** are written into the standard layouts' real placehol
 
 The hairline itself stays computed-from-grid rather than promoted onto the layout: python-pptx's `LayoutShapes` has no `add_shape`, so emitting it per slide from identical grid coordinates is the robust equivalent (zero drift by construction, as above). If you ever need it truly inherited, add it once in Slide Master view after generation, or ship a real template and use template-fill mode.
 
-## If the user wants a band
-
-Use `--theme themes/bold-band.json`: its band is drawn once on the layouts, so it is identical on
-every slide. To add one to another look instead:
-
 ## If a stakeholder insists on a band
 
 Offer the master-level route: add the strip once in PowerPoint's Slide Master view after generation (or, better, ship it on a real template and use template-fill mode). It will be identical on every slide. Decline to replicate it as a hand-nudged per-slide shape — that is the exact thing that drifts.

@@ -1,0 +1,56 @@
+{
+  "name": "cyber",
+  "aspect": "16:9",
+  "color": {
+    "bg": "060A12",
+    "glow": "0D1A2B",
+    "grid": "10202F",
+    "ink": "EAF6FA",
+    "muted": "B3C7D1",
+    "accent": "FF5CA8",
+    "decor": "2FD6E8",
+    "decor2": "1F6F80",
+    "head_ink": "7FE6F2",
+    "surface": "0D1826",
+    "surface_hi": "14263A",
+    "border": "1F6F80",
+    "rule": "24505F",
+    "table_fill": "12303F",
+    "table_ink": "7FE6F2"
+  },
+  "font": {
+    "heading": "BIZ UDGothic",
+    "body": "BIZ UDGothic",
+    "number": "BIZ UDGothic"
+  },
+  "rule": true,
+  "pageNumbers": true,
+  "grid": {
+    "marginX": 0.92,
+    "top": 0.64,
+    "titleH": 1.04,
+    "gap": 0.36,
+    "turnW": 9.3,
+    "footY": 6.9
+  },
+  "size": {
+    "title_max": 30,
+    "title_min": 28
+  },
+  "shape": {
+    "unit": 0.0833,
+    "radius": 0,
+    "line": 0.75
+  },
+  "decor": {
+    "content": "cyber",
+    "cover": "cyber",
+    "section": "cyber",
+    "parts": "chamfer",
+    "table": "fill"
+  },
+  "bullets": [
+    ">",
+    "-"
+  ]
+}

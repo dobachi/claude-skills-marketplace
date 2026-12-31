@@ -360,15 +360,26 @@ def _named_parts(texts):
 
 
 def _dark(slide):
-    """True when the slide paints itself dark — the inverted page."""
+    """True / False when the slide paints its own ground, None when it does not."""
     try:
         rgb = slide.background.fill.fore_color.rgb
     except Exception:
-        return False
+        return None
     if rgb is None:
-        return False
+        return None
     r, g, b = rgb[0], rgb[1], rgb[2]
     return (0.299 * r + 0.587 * g + 0.114 * b) < 110
+
+
+def _inverted_page(slide, prs):
+    """The page whose ground is the opposite of the deck's. On a dark deck every page is
+    dark, so darkness alone does not mean `invert`."""
+    own = _dark(slide)
+    if own is None:
+        return False
+    slides = list(prs.slides)
+    deck_dark = sum(1 for s in slides if _dark(s)) * 2 > len(slides)
+    return own != deck_dark
 
 
 def _looks_like_split(figures, body):
@@ -731,8 +742,8 @@ def extract(path, media_dir, spec_dir, slides_arg=None, keep_notes=True):
             if items:
                 s["bullets"] = items
 
-        if kind in ("section", "statement") and _dark(slide):
-            s["invert"] = True          # the dark page is a deliberate turn
+        if kind in ("section", "statement") and _inverted_page(slide, prs):
+            s["invert"] = True          # the turned page is deliberate
         src = _split_footnotes(recs, i, report)
         if src:
             s["source"] = src

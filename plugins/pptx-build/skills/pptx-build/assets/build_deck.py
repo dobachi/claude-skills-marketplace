@@ -282,6 +282,9 @@ def make_grid(theme):
         "quoteBarW": 0.03,
     }
     g["contentW"] = g["pageW"] - 2 * g["marginX"]
+    # Titles may be narrower than the body, so they stop short of a corner ornament.
+    g["titleW"] = min(over.get("titleW", g["contentW"]), g["contentW"])
+    g["turnW"] = min(over.get("turnW", g["contentW"]), g["contentW"])     # cover, section
     g["titleBottom"] = g["top"] + g["titleH"]
     # Body starts a gap below the title region (a content-page rule, when the
     # theme asks for one, sits in that gap).
@@ -395,6 +398,12 @@ def _set_run_font(run, name=None, size=None, bold=None, color=None):
                 el = rPr.makeelement(qn(tag), {})
                 latin.addnext(el)  # ea/cs follow latin per the schema
             el.set("typeface", name)
+
+
+def _marker(theme, level):
+    """Bullet glyph for a level: a dash, then a dot, unless the theme sets `bullets`."""
+    first, second = theme.get("bullets") or ("–", "•")
+    return first if level == 0 else second
 
 
 def _bullet_para(p, marker, level, font_name, space_after=9, hang=0.24):
@@ -573,113 +582,315 @@ def _prep_ph_tf(ph, anchor=MSO_ANCHOR.TOP, clear=True):
 # A theme may ask for ornament (`decor` in the theme JSON). It is drawn ONCE, on the
 # slide LAYOUTS, behind their placeholders: never per slide, so it cannot drift from page
 # to page, and it can be edited or deleted in PowerPoint's Slide Master view.
-#   content : band (title on a full-width band) | side (stripe down the left edge) | frame
-#   cover   : fill (page in the decor color, blocks at the right) | shapes (circles) | frame
-#   section : the same three
-#   parts   : header (filled label strip) | tint (rounded, tinted) | outline
-#   table   : fill (header row in the decor color)
+#   content / cover / section : frame  (double frame, double rule under titles)
+#                               ornate (game-menu frame: notched corners, diamonds, glow)
+#                               cyber  (a chip and its traces over a grid floor; content
+#                                       pages are a window with a title and a status bar)
+#                               botanical (leafy sprigs growing in from the corners)
+#   parts : chamfer (cut-corner panel) | outline | plaque (notched panel) | soft (pale panel with a colored top edge)
+#   table : fill (header row in `table_fill`, or the decor color)
 def _decor(theme, key):
     return (theme.get("decor") or {}).get(key)
 
 
-def _on_decor(theme):
-    """The theme for a page filled with the decor color: white type, pale rule."""
-    t, c = dict(theme), dict(theme["color"])
-    c.update(bg=c["decor"], ink="FFFFFF", muted=_tone(c["decor"], 0.90),
-             rule=_tone(c["decor"], 0.75))
-    t["color"] = c
-    return t
+def _turn_align(theme):
+    return PP_ALIGN.CENTER if _decor(theme, "cover") == "ornate" else PP_ALIGN.LEFT
 
 
-def _layout_shape(layout, prst, x, y, w, h, fill=None, line=None, pt=0.75):
+def _layout_shape(layout, prst, x, y, w, h, fill=None, line=None, pt=0.75, alpha=None,
+                  adj=None, grad=None, path=None):
     """One ornament on a layout, behind its placeholders. python-pptx's LayoutShapes has
-    no add_shape, so the element is written directly."""
+    no add_shape, so the element is written directly. `grad` is ("radial" | "right", from,
+    to), where a color of None means fully transparent. `path` replaces the preset shape with
+    freeform outlines: lists of (op, points) in page inches."""
     from pptx.oxml import parse_xml
     tree = layout.shapes._spTree
     ids = [int(e.get("id")) for e in tree.iter(qn("p:cNvPr")) if e.get("id")]
-    color = lambda v: '<a:solidFill><a:srgbClr val="%s"/></a:solidFill>' % v
+
+    def clr(v, a=None):
+        return '<a:srgbClr val="%s">%s</a:srgbClr>' % (
+            v, '<a:alpha val="%d"/>' % int(a * 100000) if a is not None else "")
+
+    if grad:
+        way, c1, c2 = grad
+        paint = ('<a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0">%s</a:gs>'
+                 '<a:gs pos="100000">%s</a:gs></a:gsLst>%s</a:gradFill>'
+                 % (clr(c1), clr(c2) if c2 else clr(c1, 0.0),
+                    '<a:path path="circle"><a:fillToRect l="50000" t="45000" r="50000" b="55000"/>'
+                    '</a:path>' if way == "radial" else '<a:lin ang="0" scaled="0"/>'))
+    else:
+        paint = "<a:solidFill>%s</a:solidFill>" % clr(fill, alpha) if fill else "<a:noFill/>"
+    if path:
+        pts = [q for _, ps in path for q in ps]
+        x, y = min(q[0] for q in pts), min(q[1] for q in pts)
+        w, h = max(q[0] for q in pts) - x, max(q[1] for q in pts) - y
+        tag = {"M": "moveTo", "L": "lnTo", "C": "cubicBezTo"}
+        geom = ('<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/>'
+                '<a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="%d" h="%d"%s>%s</a:path>'
+                '</a:pathLst></a:custGeom>' % (
+                    Inches(w), Inches(h), "" if fill else ' fill="none"',
+                    "".join("<a:close/>" if op == "Z" else "<a:%s>%s</a:%s>" % (
+                        tag[op], "".join('<a:pt x="%d" y="%d"/>' % (Inches(q[0] - x), Inches(q[1] - y))
+                                         for q in ps), tag[op]) for op, ps in path)))
+    else:
+        geom = '<a:prstGeom prst="%s"><a:avLst>%s</a:avLst></a:prstGeom>' % (
+            prst, '<a:gd name="adj" fmla="val %d"/>' % adj if adj is not None else "")
     el = parse_xml(
         '<p:sp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
         'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
         '<p:nvSpPr><p:cNvPr id="%d" name="decor/%s"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr>'
         '<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>'
-        '<a:prstGeom prst="%s"><a:avLst/></a:prstGeom>%s%s</p:spPr>'
+        '%s%s%s</p:spPr>'
         '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="ja-JP"/></a:p></p:txBody></p:sp>'
-        % (max(ids + [1]) + 1, prst, Inches(x), Inches(y), Inches(w), Inches(h), prst,
-           color(fill) if fill else "<a:noFill/>",
-           '<a:ln w="%d">%s</a:ln>' % (int(pt * 12700), color(line)) if line
+        % (max(ids + [1]) + 1, prst, Inches(x), Inches(y), Inches(w), Inches(h), geom, paint,
+           '<a:ln w="%d"><a:solidFill>%s</a:solidFill></a:ln>' % (int(pt * 12700), clr(line)) if line
            else "<a:ln><a:noFill/></a:ln>"))
     n = sum(1 for e in tree if e.tag == qn("p:sp")
             and (e.nvSpPr.cNvPr.get("name") or "").startswith("decor/"))
     tree.insert(2 + n, el)         # after the group properties, in drawing order
 
 
+def _sprig(x, y, heading, length, bend, pairs, leaf, width, taper=0.55, spread=52, tip=True):
+    """A stem with leaves, as three freeform paths: (stem, leaves, midribs).
+
+    Starts at (x, y) and grows toward `heading` degrees (0 = right, 90 = up), turning by
+    `bend` degrees over its length. `leaf` is the length of the first leaf, `width` its
+    breadth as a share of that; leaves shrink to `taper` of it toward the tip."""
+    stem, leaves, ribs, steps = [("M", [(x, y)])], [], [], 40
+
+    def grow(px, py, deg, size):
+        a = math.radians(deg)
+        ux, uy, vx, vy = math.cos(a), -math.sin(a), math.sin(a), math.cos(a)
+        at = lambda u, v: (px + size * (u * ux + v * vx), py + size * (u * uy + v * vy))
+        b = width * 0.66
+        leaves.extend([("M", [at(0, 0)]), ("C", [at(0.22, b), at(0.68, b * 0.9), at(1, 0)]),
+                       ("C", [at(0.68, -b * 0.9), at(0.22, -b), at(0, 0)]), ("Z", [])])
+        ribs.extend([("M", [at(0.02, 0)]), ("L", [at(0.80, 0)])])
+
+    marks = {int(round(steps * (0.16 + 0.74 * k / max(pairs - 1, 1)))): k for k in range(pairs)}
+    px, py = x, y
+    for n in range(1, steps + 1):
+        deg = heading + bend * n / steps
+        px += length / steps * math.cos(math.radians(deg))
+        py -= length / steps * math.sin(math.radians(deg))
+        stem.append(("L", [(px, py)]))
+        if n in marks:
+            k = marks[n]
+            size = leaf * (1 - (1 - taper) * k / max(pairs - 1, 1))
+            grow(px, py, deg + spread - 3 * (k % 3), size)
+            grow(px, py, deg - spread + 4 * (k % 2), size * 0.94)
+    if tip:
+        grow(px, py, heading + bend, leaf * taper)
+    return stem, leaves, ribs
+
+
 def _decorate_layouts(prs, theme, g):
     if not theme.get("decor"):
         return
     c, W, H = theme["color"], g["pageW"], g["pageH"]
-    d, d2, hi = c["decor"], c.get("decor2", c["decor"]), c["accent"]
-    lay = prs.slide_layouts
+    d, pale = c["decor"], c.get("decor2", c["decor"])
+    mx, cw = g["marginX"], g["contentW"]
 
-    def frame(lo):
+    def dia(lo, cx, cy, s, **kw):
+        _layout_shape(lo, "diamond", cx - s / 2, cy - s / 2, s, s, **kw)
+
+    def frame(lo, page):
         _layout_shape(lo, "rect", 0.20, 0.20, W - 0.40, H - 0.40, line=d, pt=2.25)
         _layout_shape(lo, "rect", 0.29, 0.29, W - 0.58, H - 0.58, line=d, pt=0.75)
+        if page == "content":
+            y = g["titleBottom"] + 0.08
+            _layout_shape(lo, "rect", mx, y, cw, 0.035, fill=d)
+            _layout_shape(lo, "rect", mx, y + 0.065, cw, 0.01, fill=d)
 
-    kind = _decor(theme, "content")
-    for n in (CONTENT_LAYOUT, TWO_CONTENT_LAYOUT, IMAGE_LAYOUT, STATEMENT_LAYOUT, QUOTE_LAYOUT):
-        lo, words = lay[n], n in (STATEMENT_LAYOUT, QUOTE_LAYOUT)
-        if kind == "band":
-            if words:              # no title to carry: the band becomes a stripe
-                _layout_shape(lo, "rect", 0, 0, 0.35, H, fill=d)
-            else:
-                bh = g["titleBottom"] + 0.10
-                _layout_shape(lo, "rect", 0, 0, W, bh, fill=d)
-                _layout_shape(lo, "rect", 0, bh, W, 0.07, fill=hi)
-        elif kind == "side":
-            _layout_shape(lo, "rect", 0, 0, 0.38, H, fill=d)
-            _layout_shape(lo, "rect", 0, 0, 0.38, 1.30, fill=d2)
-            _layout_shape(lo, "ellipse", W - 0.95, -0.55, 1.50, 1.50, fill=d2)
-        elif kind == "frame":
-            frame(lo)
-            if not words:
-                y = g["titleBottom"] + 0.08
-                _layout_shape(lo, "rect", g["marginX"], y, g["contentW"], 0.035, fill=d)
-                _layout_shape(lo, "rect", g["marginX"], y + 0.065, g["contentW"], 0.01, fill=d)
+    def ornate(lo, page):
+        _layout_shape(lo, "rect", 0, 0, W, H, grad=("radial", c["glow"], c["bg"]))
+        o, q = 0.24, 0.36
+        _layout_shape(lo, "plaque", o, o, W - 2 * o, H - 2 * o, line=d, pt=2, adj=5200)
+        _layout_shape(lo, "plaque", q, q, W - 2 * q, H - 2 * q, line=pale, pt=0.75, adj=5200)
+        for cx in (o + 0.05, W - o - 0.05):
+            for cy in (o + 0.05, H - o - 0.05):
+                dia(lo, cx, cy, 0.24, fill=d)
+        for cy in (0.30, H - 0.30):            # a jewel at the middle of the long sides
+            dia(lo, W / 2, cy, 0.34, line=d, pt=1.5, fill=c["bg"])
+            dia(lo, W / 2, cy, 0.15, fill=c["accent"])
+            for s in (-1, 1):
+                dia(lo, W / 2 + s * 0.38, cy, 0.14, fill=d)
+        if page == "content":                  # title rule: a jewel, then a line that fades
+            y = g["titleBottom"] + 0.14
+            _layout_shape(lo, "rect", mx + 0.16, y - 0.01, cw - 0.16, 0.02, grad=("right", d, None))
+            dia(lo, mx + 0.08, y, 0.16, fill=d)
+        elif page in ("cover", "section"):
+            y = g["ruleY"]["title" if page == "cover" else "section"]
+            half = 3.6
+            _layout_shape(lo, "rect", W / 2 - half, y - 0.01, half - 0.42, 0.02, fill=d)
+            _layout_shape(lo, "rect", W / 2 + 0.42, y - 0.01, half - 0.42, 0.02, fill=d)
+            _layout_shape(lo, "star4", W / 2 - 0.14, y - 0.14, 0.28, 0.28, fill=d, adj=14000)
+            for s in (-1, 1):
+                dia(lo, W / 2 + s * half, y, 0.13, fill=d)
+                dia(lo, W / 2 + s * 0.42, y, 0.10, fill=d)
 
-    for key, n in (("cover", TITLE_LAYOUT), ("section", SECTION_LAYOUT)):
-        kind, lo, big = _decor(theme, key), lay[n], key == "cover"
-        if kind == "fill":
-            bw = 1.9 if big else 0.9
-            _layout_shape(lo, "rect", W - bw, 0, bw, H, fill=_tone(d, 0.36))
-            _layout_shape(lo, "rect", W - bw, H * 0.62, bw, H * 0.38, fill=hi)
-        elif kind == "shapes":
-            k = 1.0 if big else 0.7
-            _layout_shape(lo, "ellipse", W - 3.6 * k, -1.5 * k, 5.0 * k, 5.0 * k, fill=d2)
-            _layout_shape(lo, "ellipse", W - 2.3 * k, 2.5 * k, 3.4 * k, 3.4 * k, fill=hi)
-            if big:
-                _layout_shape(lo, "ellipse", W - 4.0, 5.2, 1.5, 1.5, fill=_tone(d, 0.45))
-        elif kind == "frame":
-            frame(lo)
+    def sprig(lo, tone, *a, **kw):
+        """One sprig: leaves in `tone`, a darker stem, midribs in the page color."""
+        stem, leaves, ribs = _sprig(*a, **kw)
+        _layout_shape(lo, "stem", 0, 0, 0, 0, line=pale if tone == c["surface_hi"] else d, pt=1.25, path=stem)
+        _layout_shape(lo, "leaves", 0, 0, 0, 0, fill=tone, path=leaves)
+        _layout_shape(lo, "midribs", 0, 0, 0, 0, line=c["bg"], pt=0.75, path=ribs)
+
+    def botanical(lo, page):
+        faint, soft = c["surface_hi"], pale
+        if page in ("cover", "section"):
+            k = 1.0 if page == "cover" else 0.80
+            # back to front: a broad faint branch, a round-leaved one, a slender dark one
+            sprig(lo, faint, W + 0.2, 5.6 * k, 118, 5.6 * k, 34, 6, 1.75 * k, 0.46)
+            sprig(lo, soft, W - 0.1, -0.2, 214, 4.3 * k, 34, 7, 0.92 * k, 0.72, spread=60)
+            sprig(lo, d, W + 0.1, 2.6 * k, 196, 3.0 * k, -44, 8, 0.86 * k, 0.24, spread=40)
+            if page == "cover":
+                sprig(lo, soft, W + 0.1, 6.35, 166, 2.9, -22, 7, 0.90, 0.30, spread=44)
+                sprig(lo, d, W - 0.55, H + 0.2, 92, 1.75, 22, 5, 0.50, 0.60, spread=58)
+        else:
+            sprig(lo, faint, W + 0.1, 1.75, 128, 1.9, 40, 5, 0.70, 0.46)
+            sprig(lo, soft, W + 0.05, -0.1, 206, 1.75, 30, 6, 0.42, 0.70, spread=60)
+            sprig(lo, d, W + 0.05, 0.75, 172, 1.05, 18, 5, 0.32, 0.26, spread=42)
+            sprig(lo, soft, 0.12, H + 0.1, 84, 1.75, -10, 6, 0.36, 0.34, spread=46)
+            if page == "content":
+                y = g["titleBottom"] + 0.11
+                _layout_shape(lo, "rect", mx, y, cw, 0.012, fill=pale)
+
+    def lines(lo, name, segs, color, pt):
+        _layout_shape(lo, name, 0, 0, 0, 0, line=color, pt=pt,
+                      path=[q for s in segs for q in [("M", [s[0]])] + [("L", [v]) for v in s[1:]]])
+
+    def glow(lo, x, y, w):
+        """A lit horizontal line: two soft halos under a thin bright core."""
+        for h, a in ((0.16, 0.10), (0.07, 0.25), (0.022, None)):
+            _layout_shape(lo, "rect", x, y - h / 2, w, h, fill=d, alpha=a)
+
+    def node(lo, cx, cy, tone, dm=0.13):
+        _layout_shape(lo, "ellipse", cx - dm, cy - dm, 2 * dm, 2 * dm, fill=tone, alpha=0.18)
+        _layout_shape(lo, "ellipse", cx - dm / 2, cy - dm / 2, dm, dm, fill=c["bg"], line=tone, pt=1.5)
+
+    def chip(lo, x, y, s):
+        """A processor seen from above, with traces running from its pins."""
+        pin, n = s * 0.10, 6
+        at = [s * (0.17 + 0.66 * q / (n - 1)) for q in range(n)]
+        # Traces first, so the pins and the package sit on top of them.
+        up = [[(x + at[q], y), (x + at[q], y - s * (0.20 + 0.07 * q)),
+               (x + at[q] - s * 0.10, y - s * (0.30 + 0.07 * q)),
+               (x - s * (0.95 - 0.13 * q), y - s * (0.30 + 0.07 * q))] for q in range(3)]
+        up += [[(x + at[q], y), (x + at[q], 0)] for q in (3, 4)]
+        side = [[(x + s, y + at[q]), (x + s * 1.18, y + at[q]), (x + s * 1.28, y + at[q] + s * 0.10),
+                 (W, y + at[q] + s * 0.10)] for q in range(n)]
+        down = [[(x + at[q], y + s), (x + at[q], y + s * (1.20 + 0.10 * (q % 3)))] for q in range(n)]
+        left = [[(x, y + at[q]), (x - s * (0.18 + 0.07 * (q % 2)), y + at[q])] for q in range(1, n)]
+        for k, runs in enumerate((up, side, down, left)):
+            lines(lo, "trace", runs, pale, 1.25)
+        for k, run in enumerate(up[:3] + down + left):
+            node(lo, run[-1][0], run[-1][1], c["accent"] if k in (1, 6) else d, 0.055 * s)
+        for q in at:
+            for bx, by, bw, bh in ((x + q - pin / 4, y - pin, pin / 2, pin), (x + q - pin / 4, y + s, pin / 2, pin),
+                                   (x - pin, y + q - pin / 4, pin, pin / 2), (x + s, y + q - pin / 4, pin, pin / 2)):
+                _layout_shape(lo, "rect", bx, by, bw, bh, fill=d)
+        _layout_shape(lo, "rect", x - 0.08, y - 0.08, s + 0.16, s + 0.16, fill=d, alpha=0.10)
+        _layout_shape(lo, "rect", x, y, s, s, fill=c["surface"], line=d, pt=1.75)
+        _layout_shape(lo, "ellipse", x + s * 0.07, y + s * 0.07, s * 0.07, s * 0.07, fill=c["accent"])
+        _layout_shape(lo, "rect", x + s * 0.22, y + s * 0.22, s * 0.56, s * 0.56, fill=c["surface_hi"], line=pale, pt=1)
+        for a in range(4):                     # the cores, one of them busy
+            for b in range(4):
+                _layout_shape(lo, "rect", x + s * (0.265 + 0.125 * a), y + s * (0.265 + 0.125 * b),
+                              s * 0.095, s * 0.095, fill=d if (a, b) in ((1, 1), (2, 1), (2, 2)) else pale)
+
+    def window(lo):
+        """An application window: title bar with a prompt and three buttons, status bar."""
+        x, y, w, h, bar = 0.30, 0.18, W - 0.60, H - 0.36, 0.34
+        foot = g["footY"] - 0.05
+        _layout_shape(lo, "rect", x, y, w, bar, fill=c["table_fill"])
+        _layout_shape(lo, "rect", x, foot, w, y + h - foot, fill=c["surface_hi"])
+        _layout_shape(lo, "rect", x, y, w, h, line=pale, pt=1.25)
+        my = y + bar / 2
+        lines(lo, "prompt", [((x + 0.17, my - 0.07), (x + 0.25, my), (x + 0.17, my + 0.07)),
+                             ((x + 0.29, my + 0.075), (x + 0.41, my + 0.075))], d, 1.75)
+        r0, e = x + w - 0.24, 0.055
+        lines(lo, "button", [((r0 - e, my - e), (r0 + e, my + e)), ((r0 - e, my + e), (r0 + e, my - e)),
+                             ((r0 - 0.36 - e, my - e), (r0 - 0.36 + e, my - e), (r0 - 0.36 + e, my + e),
+                              (r0 - 0.36 - e, my + e), (r0 - 0.36 - e, my - e)),
+                             ((r0 - 0.72 - e, my + e), (r0 - 0.72 + e, my + e))], c["muted"], 1.25)
+
+    def cyber(lo, page):
+        dim, turn = c["grid"], page in ("cover", "section")
+        if not turn:                           # a flat ground there: the floor fades into it
+            _layout_shape(lo, "rect", 0, 0, W, H, grad=("radial", c["glow"], c["bg"]))
+        if turn:                               # a floor grid running to the horizon
+            hz, vx = (5.0 if page == "cover" else 5.3), W * 0.70
+            rows = [hz + (H - hz) * (n / 9.0) ** 2 for n in range(1, 9)]
+            cols = []
+            for n in range(-22, 23):           # clipped to the page at its edges
+                bx = vx + n * 1.25
+                tx, by = vx + n * 0.16, H
+                if bx < 0 or bx > W:
+                    edge = 0 if bx < 0 else W
+                    by = hz + (H - hz) * (edge - tx) / (bx - tx)
+                    bx = edge
+                cols.append(((tx, hz), (bx, by)))
+            lines(lo, "grid", [((0, y), (W, y)) for y in rows] + cols, dim, 0.75)
+            _layout_shape(lo, "rect", 0, hz - 0.01, W, 0.02, fill=pale)
+            _layout_shape(lo, "rect", 0, hz - 0.03, W * 0.72, H - hz + 0.03,
+                          grad=("right", c["bg"], None))
+        else:
+            step = 0.5
+            lines(lo, "grid", [((n * step, 0), (n * step, H)) for n in range(1, int(W / step) + 1)]
+                  + [((0, n * step), (W, n * step)) for n in range(1, int(H / step))], dim, 0.5)
+        if not turn:
+            window(lo)
+            if page == "content":
+                _layout_shape(lo, "rect", mx, g["titleBottom"] + 0.10, cw, 0.014, fill=d)
+            return
+        k = 1.0 if page == "cover" else 0.78
+        chip(lo, W - 2.45 * k, 1.42 * k, 1.75 * k)
+        o, a = 0.22, 0.42                      # viewfinder brackets at the corners
+        lines(lo, "bracket", [((o, o + a), (o, o), (o + a, o)),
+                              ((o, H - o - a), (o, H - o), (o + a, H - o)),
+                              ((W - o - a, H - o), (W - o, H - o), (W - o, H - o - a))], d, 2)
+        y = g["ruleY"]["title" if page == "cover" else "section"]
+        glow(lo, mx, y, cw * 0.70)
+        _layout_shape(lo, "rect", mx + cw * 0.70 + 0.10, y - 0.14, 0.15, 0.28, fill=d)   # cursor
+
+    draw = {"frame": frame, "ornate": ornate, "botanical": botanical, "cyber": cyber}
+    for n, key, page in ((CONTENT_LAYOUT, "content", "content"), (TWO_CONTENT_LAYOUT, "content", "content"),
+                         (IMAGE_LAYOUT, "content", "content"), (STATEMENT_LAYOUT, "content", "words"),
+                         (QUOTE_LAYOUT, "content", "words"), (TITLE_LAYOUT, "cover", "cover"),
+                         (SECTION_LAYOUT, "section", "section")):
+        if _decor(theme, key) in draw:
+            draw[_decor(theme, key)](prs.slide_layouts[n], page)
 
 
-def _dress_part(slide, theme, x, y, w, h, strip=0.0):
+def _dress_part(slide, theme, x, y, w, h, hot=False):
     """The ground of one card / step in a decorated theme, drawn under its text."""
     kind, c = _decor(theme, "parts"), theme["color"]
-    if kind == "header":
+    edge = c["accent"] if hot else c["decor"]
+    if kind == "outline":
+        _part(slide, "decor", x, y, w, h, theme, line=edge)
+    elif kind == "plaque":
+        for inset, line in ((0.0, edge), (0.07, None)):
+            sp = _part(slide, "decor", x + inset, y + inset, w - 2 * inset, h - 2 * inset, theme,
+                       fill=c["surface_hi"] if inset else c["surface"], line=line, shape="plaque")
+            sp.adjustments[0] = 0.14 / min(w, h)
+    elif kind == "chamfer":
+        sp = _part(slide, "decor", x, y, w, h, theme, fill=c["surface"], line=edge, shape="chamfer")
+        sp.adjustments[0], sp.adjustments[1] = 0.0, 0.20 / min(w, h)
+    elif kind == "soft":
         _part(slide, "decor", x, y, w, h, theme, fill=c["surface"])
-        _part(slide, "decor", x, y, w, strip, theme, fill=c["decor"])
-    elif kind == "tint":
-        _part(slide, "decor", x, y, w, h, theme, fill=c["surface_hi"])
-    elif kind == "outline":
-        _part(slide, "decor", x, y, w, h, theme, line=c["decor"])
+        _part(slide, "decor", x, y, w, 0.06, theme, fill=edge)
 
 
-def _strip_head(sp, theme, hot):
-    """First line of a part white on its header strip (accent strip when highlighted)."""
-    p = sp.text_frame.paragraphs[0]
-    p.space_after = Pt(16)
-    for run in p.runs:
-        run.font.color.rgb = RGBColor.from_string("FFFFFF")
+def _inset_part(sp, theme):
+    tf = sp.text_frame
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(_u(theme, 2.6))
+
+
+def _head_ink(sp, theme):
+    """First line of a decorated part (the label, or a step's number) in `head_ink`."""
+    for run in sp.text_frame.paragraphs[0].runs:
+        run.font.color.rgb = RGBColor.from_string(theme["color"].get("head_ink", theme["color"]["ink"]))
 
 
 def setup_layouts(prs, theme, g):
@@ -692,7 +903,7 @@ def setup_layouts(prs, theme, g):
 
     # Title and Content: bottom-anchored title region + body region on the grid.
     ct, cbodies = _phs_by_role(prs.slide_layouts[CONTENT_LAYOUT])
-    _place(ct, g["marginX"], g["top"], g["contentW"], g["titleH"])
+    _place(ct, g["marginX"], g["top"], g["titleW"], g["titleH"])
     ct.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM   # two-line titles grow upward
     if cbodies:
         _place(cbodies[0], g["marginX"], g["bodyTop"], g["contentW"], g["bodyH"])
@@ -710,17 +921,17 @@ def setup_layouts(prs, theme, g):
     # Title Slide: title block on the rule, subtitle below it.
     ts, tsb = _phs_by_role(prs.slide_layouts[TITLE_LAYOUT])
     tt = g["titleSlide"]
-    _place(ts, g["marginX"], tt["title"][0], g["contentW"], tt["title"][1])
+    _place(ts, g["marginX"], tt["title"][0], g["turnW"], tt["title"][1])
     ts.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
     if tsb:
-        _place(tsb[0], g["marginX"], tt["sub"][0], g["contentW"], tt["sub"][1])
+        _place(tsb[0], g["marginX"], tt["sub"][0], g["turnW"], tt["sub"][1])
         tsb[0].text_frame.vertical_anchor = MSO_ANCHOR.TOP
 
     # Section Header: "1. Title" bottom-anchored onto the rule. The number is part of
     # that line, so the layout's body placeholder is not used by the builder.
     sc, scb = _phs_by_role(prs.slide_layouts[SECTION_LAYOUT])
     ss = g["sectionSlide"]
-    _place(sc, g["marginX"], ss["title"][0], g["contentW"], ss["title"][1])
+    _place(sc, g["marginX"], ss["title"][0], g["turnW"], ss["title"][1])
     sc.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
     if scb:
         _place(scb[0], g["marginX"], ss["number"][0], g["contentW"], ss["number"][1])
@@ -765,7 +976,7 @@ def setup_layouts(prs, theme, g):
                 _furniture_style(ph, theme, PP_ALIGN.RIGHT)
     # Two Content: title region + two body columns on the grid.
     tc, tcb = _phs_by_role(prs.slide_layouts[TWO_CONTENT_LAYOUT])
-    _place(tc, g["marginX"], g["top"], g["contentW"], g["titleH"])
+    _place(tc, g["marginX"], g["top"], g["titleW"], g["titleH"])
     tc.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
     for idx, ph in enumerate(tcb[:2]):
         _place(ph, g["marginX"] + idx * (col_w + gutter), g["bodyTop"], col_w, g["bodyH"])
@@ -775,7 +986,7 @@ def setup_layouts(prs, theme, g):
     im = prs.slide_layouts[IMAGE_LAYOUT]
     it, itb = _phs_by_role(im)
     ipic = _picture_ph(im)
-    _place(it, g["marginX"], g["top"], g["contentW"], g["titleH"])
+    _place(it, g["marginX"], g["top"], g["titleW"], g["titleH"])
     it.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
     cap_top = g["footY"] - 1.3
     if ipic is not None:
@@ -874,12 +1085,8 @@ def _apply_footer(prs, theme, slides, skip_types=()):
     if not text:
         return
     for slide, s in zip(_built_slides(prs, slides), slides):
-        t = (s or {}).get("type", "bullets")
-        if t in skip_types:
+        if (s or {}).get("type", "bullets") in skip_types:
             continue
-        page = {"title": "cover", "section": "section"}.get(t)
-        if page and _decor(theme, page) in ("fill", "shapes"):
-            continue               # a page filled with the decor color carries no small print
         ph = _clone_furniture(slide, PP_PLACEHOLDER.FOOTER)
         if ph is None:
             continue
@@ -927,7 +1134,9 @@ def _hairline(slide, theme, g, y, family="turn"):
     the most recognisable signature of a generated deck."""
     if not _rule_wanted(theme, family):
         return
-    w = g["contentW"] * (0.62 if _decor(theme, "cover") in ("fill", "shapes") else 1.0)
+    if family == "turn" and _decor(theme, "cover") in ("ornate", "cyber"):
+        return                     # the layout carries its own ornamented rule
+    w = g["contentW"] * (0.58 if _decor(theme, "cover") == "botanical" else 1.0)
     ln = _seg(slide, g["marginX"], y, g["marginX"] + w, y,
               theme["color"]["rule"], 0.75, descr="rule")
     ln.name = ANNOT_PREFIX + "rule"
@@ -947,15 +1156,14 @@ def _section_label(number, title):
 def _title(slide, theme, g, text, idx):
     """Write the title into the inherited layout title placeholder, auto-fit size."""
     text = text or ""
-    size, overflow = _fit_title_size(text, theme, g)
+    size, overflow = _fit_title_size(text, theme, g, width=g["titleW"])
     if overflow:
         _warn("slide %d: title needs >2 lines even at %dpt — shorten or split: %r"
               % (idx, int(theme["size"]["title_min"]), text[:24] + ("…" if len(text) > 24 else "")))
     ph = slide.shapes.title
     tf = ph.text_frame
     tf.word_wrap = True
-    tf.vertical_anchor = (MSO_ANCHOR.MIDDLE if _decor(theme, "content") == "band"
-                          else MSO_ANCHOR.BOTTOM)
+    tf.vertical_anchor = MSO_ANCHOR.BOTTOM
     tf.auto_size = MSO_AUTO_SIZE.NONE
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     tf.clear()
@@ -966,7 +1174,7 @@ def _title(slide, theme, g, text, idx):
     run = p.add_run()
     run.text = text
     _set_run_font(run, name=theme["font"]["heading"], size=size, bold=True,
-                  color=theme["color"].get("title_ink", theme["color"]["ink"]))
+                  color=theme["color"]["ink"])
     _hairline(slide, theme, g, g["ruleY"]["content"], family="content")
 
 
@@ -998,7 +1206,7 @@ def _fill_bullets(tf, theme, items, lead=None):
         lvl = it["level"]
         p = tf.paragraphs[0] if first else tf.add_paragraph()
         first = False
-        _bullet_para(p, "–" if lvl == 0 else "•", lvl, theme["font"]["body"])
+        _bullet_para(p, _marker(theme, lvl), lvl, theme["font"]["body"])
         run = p.add_run()
         run.text = it["text"]
         _set_run_font(run, name=theme["font"]["body"],
@@ -1148,9 +1356,6 @@ def _apply_eyebrows(prs, theme, g, slides):
     `meta.eyebrow: true`: a label on every page is worth it only in a long deck."""
     if not theme.get("eyebrow", False):
         return
-    if _decor(theme, "content") == "band":
-        _warn("eyebrow is not drawn on a theme with a title band")
-        return
     current = None
     for slide, s in zip(_built_slides(prs, slides), slides):
         t = (s or {}).get("type", "bullets")
@@ -1177,7 +1382,7 @@ def _fill_col(tf, theme, col):
         lvl = it["level"]
         p = tf.paragraphs[0] if first else tf.add_paragraph()
         first = False
-        _bullet_para(p, "–" if lvl == 0 else "•", lvl, theme["font"]["body"])
+        _bullet_para(p, _marker(theme, lvl), lvl, theme["font"]["body"])
         run = p.add_run()
         run.text = it["text"]
         _set_run_font(run, name=theme["font"]["body"],
@@ -1233,6 +1438,10 @@ def _part(slide, kind, x, y, w, h, theme, fill=None, line=None, shape=None):
     radius = theme["shape"]["radius"]
     if shape == "ellipse":
         shape_kind, radius = MSO_SHAPE.OVAL, 0
+    elif shape == "plaque":
+        shape_kind, radius = MSO_SHAPE.PLAQUE, 0
+    elif shape == "chamfer":
+        shape_kind, radius = MSO_SHAPE.SNIP_2_DIAG_RECTANGLE, 0
     elif shape == "pill":
         shape_kind, radius = MSO_SHAPE.ROUNDED_RECTANGLE, min(w, h) / 2.0
     else:
@@ -1384,7 +1593,7 @@ def _ruled_row(theme, s, items, cw, h):
         th = dict(theme)
         th["size"] = dict(base, part_label=base["part_label"] + up,
                           part_text=base["part_text"] + min(up, 2))
-        need = _part_height(items, th, cw, 0.0, 99.0) + (0.25 if _decor(theme, "parts") else 0.0)
+        need = _part_height(items, th, cw - (0.12 if _decor(theme, "parts") else 0.0), 0.0, 99.0) + (0.15 if _decor(theme, "parts") else 0.0)
         if need <= h * 0.55:
             break
     ch, tall = _fill_height(th, s, h, min(h, need))
@@ -1416,16 +1625,12 @@ def _render_cards(slide, theme, g, s, i):
         # Columns separated by lines, not boxes. The first column's text starts on the
         # title's left edge, so the text needs no inset on that side.
         if _decor(theme, "parts"):
-            lines = max(_est_lines(q["label"], theme["size"]["part_label"], cw - _u(theme, 4))
-                        for q in items)
-            strip = _u(theme, 3) + lines * theme["size"]["part_label"] * 1.3 / 72
-            head = _decor(theme, "parts") == "header"
-            own = dict(theme, color=dict(c, decor=c["accent"])) if hot else theme
-            _dress_part(slide, own, left, y, cw, ch, strip)
+            _dress_part(slide, theme, left, y, cw, ch, hot)
             sp = _part(slide, "card", left, y, cw, ch, theme)
+            _inset_part(sp, theme)
             _part_text(sp, theme, it["label"], it["text"], accent=hot)
-            if head and it["label"]:
-                _strip_head(sp, theme, hot)
+            if not hot:
+                _head_ink(sp, theme)
             continue
         sp = _part(slide, "card", left, y, cw, ch, theme)
         sp.text_frame.margin_left = 0
@@ -1458,14 +1663,14 @@ def _render_steps(slide, theme, g, s, i):
     for k, it in enumerate(items):
         left = x + k * (cw + span)
         dressed = _decor(theme, "parts")
-        strip = _u(theme, 3) + theme["size"]["part_index"] * 1.3 / 72
         if dressed:
-            _dress_part(slide, theme, left, y, cw, ch, strip)
+            _dress_part(slide, theme, left, y, cw, ch)
         sp = _part(slide, "step", left, y, cw, ch, theme)
+        if dressed:
+            _inset_part(sp, theme)
         _part_text(sp, theme, it["label"], it["text"], index="%d" % (k + 1))
         if dressed:
-            if dressed == "header":
-                _strip_head(sp, theme, False)
+            _head_ink(sp, theme)
         else:
             sp.text_frame.margin_left = 0
             if tall:
@@ -1479,7 +1684,7 @@ def _render_steps(slide, theme, g, s, i):
             ar = slide.shapes.add_shape(
                 MSO_SHAPE.ISOSCELES_TRIANGLE,
                 Inches(left + cw + arrow_gap + (arrow_w - tip) / 2),
-                Inches(y + (strip / 2 if dressed else 0) - tip / 2), Inches(tip), Inches(tip))
+                Inches(y + (ch / 2 if dressed else 0) - tip / 2), Inches(tip), Inches(tip))
             ar.rotation = 90
             ar.name = "part/arrow"
             ar.fill.solid()
@@ -3604,7 +3809,8 @@ def _render_table(slide, theme, g, s, i):
             filled = is_head and _decor(theme, "table") == "fill"
             if filled:
                 cell.fill.solid()
-                cell.fill.fore_color.rgb = RGBColor.from_string(theme["color"]["decor"])
+                cell.fill.fore_color.rgb = RGBColor.from_string(
+                    theme["color"].get("table_fill", theme["color"]["decor"]))
             cell.margin_left = cell.margin_right = Inches(0.08)
             if c == 0 and _decor(theme, "table") != "fill":
                 cell.margin_left = 0        # first column on the title's left edge
@@ -3619,7 +3825,8 @@ def _render_table(slide, theme, g, s, i):
             _set_run_font(run, name=theme["font"]["heading" if is_head else "body"],
                           size=sz["table_header"] if is_head else sz["table"],
                           bold=is_head,
-                          color="FFFFFF" if filled else theme["color"]["ink"])
+                          color=(theme["color"].get("table_ink", "FFFFFF") if filled
+                                 else theme["color"]["ink"]))
             # header: ink rule under it; body rows: hairline separator
             _cell_border(cell, "lnB", theme["color"]["ink" if is_head else "rule"],
                          1.25 if is_head else 0.5)
@@ -3844,6 +4051,16 @@ def _presenter_lines(s, meta):
     return pick("presenter", "author"), pick("affiliation", "organization"), pick("date")
 
 
+def _turned(theme, s, i):
+    """The theme for a page that may ask for `invert`."""
+    if not s.get("invert"):
+        return theme
+    if _decor(theme, "content") in ("ornate", "cyber"):
+        _warn("slide %d: invert is ignored, this theme paints its own dark ground" % i)
+        return theme
+    return _inverted(theme)
+
+
 def _render_presenter(ph, theme, s, meta):
     """Name (ink) / affiliation and date (muted) in the title layout's presenter
     placeholder. Dropped when the deck names nobody."""
@@ -3862,11 +4079,11 @@ def _render_presenter(ph, theme, s, meta):
             continue
         if first:
             set_simple(tf, text, theme, font="body", size=size, color=color,
-                       align=PP_ALIGN.LEFT)
+                       align=_turn_align(theme))
             first = False
         else:
             p = _trailing_para(tf, text, theme, "body", size, color, space_before=2)
-            p.alignment = PP_ALIGN.LEFT
+            p.alignment = _turn_align(theme)
 
 
 def render_default(prs, theme, g, slides, meta=None):
@@ -3881,38 +4098,33 @@ def render_default(prs, theme, g, slides, meta=None):
 
         if t == "title":
             slide = prs.slides.add_slide(prs.slide_layouts[TITLE_LAYOUT])
-            deck_theme = theme
-            if _decor(theme, "cover") in ("fill", "shapes"):
-                theme = _on_decor(theme)
             _set_bg(slide, theme)
             _hairline(slide, theme, g, g["ruleY"]["title"])
             title_ph, bodies = _phs_by_role(slide)
             _prep_ph_tf(title_ph, anchor=MSO_ANCHOR.BOTTOM)
-            size, overflow = _fit_title_size(s.get("title", ""), theme, g,
+            size, overflow = _fit_title_size(s.get("title", ""), theme, g, width=g["turnW"],
                                              hi=theme["size"]["title_slide"],
                                              lo=theme["size"]["title_slide_min"])
             if overflow:
                 _warn("slide %d: deck title needs >2 lines even at %dpt — shorten it or move "
                       "the qualifier into `subtitle`" % (i, size))
             set_simple(title_ph.text_frame, s.get("title", ""), theme, font="heading",
-                       size=size, bold=True, color="ink", line_spacing=1.1)
+                       size=size, bold=True, color="ink", line_spacing=1.1, align=_turn_align(theme))
             pres_ph = next((ph for ph in slide.placeholders
                             if ph.placeholder_format.idx == PRESENTER_IDX), None)
             bodies = [b for b in bodies if b.placeholder_format.idx != PRESENTER_IDX]
             if s.get("subtitle") and bodies:
                 _prep_ph_tf(bodies[0])
                 set_simple(bodies[0].text_frame, s["subtitle"], theme,
-                           font="body", size=theme["size"]["subtitle"], color="muted")
+                           font="body", size=theme["size"]["subtitle"], color="muted",
+                           align=_turn_align(theme))
             elif bodies:
                 _drop_placeholder(bodies[0])
             _render_presenter(pres_ph, theme, s, meta)
-            theme = deck_theme
             continue
 
         if t == "section":
-            th = _inverted(theme) if s.get("invert") else theme
-            if _decor(theme, "section") in ("fill", "shapes"):
-                th = _on_decor(theme)
+            th = _turned(theme, s, i)
             slide = prs.slides.add_slide(prs.slide_layouts[SECTION_LAYOUT])
             _set_bg(slide, th)
             _hairline(slide, th, g, g["ruleY"]["section"])
@@ -3921,7 +4133,8 @@ def render_default(prs, theme, g, slides, meta=None):
                 _drop_placeholder(b)
             _prep_ph_tf(title_ph, anchor=MSO_ANCHOR.BOTTOM)
             set_simple(title_ph.text_frame, _section_label(s.get("number"), s.get("title")), th, font="heading",
-                       size=th["size"]["section"], bold=True, color="ink", line_spacing=1.1)
+                       size=th["size"]["section"], bold=True, color="ink", line_spacing=1.1,
+                       align=_turn_align(theme))
             continue
 
         if t == "quote":
@@ -3991,7 +4204,7 @@ def render_default(prs, theme, g, slides, meta=None):
             continue
 
         if t == "statement":
-            th = _inverted(theme) if s.get("invert") else theme
+            th = _turned(theme, s, i)
             slide = prs.slides.add_slide(prs.slide_layouts[STATEMENT_LAYOUT])
             _set_bg(slide, th)
             _render_statement(slide, th, g, s, i)

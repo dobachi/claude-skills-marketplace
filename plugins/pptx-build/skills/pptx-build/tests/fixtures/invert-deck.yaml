@@ -1,0 +1,6 @@
+slides:
+  - {type: title, title: "計画の説明"}
+  - {type: section, number: "1", title: "普通の章"}
+  - {type: bullets, title: "現状は三点ある", bullets: ["一つ目の要点", "二つ目の要点"]}
+  - {type: section, number: "2", title: "反転した章", invert: true}
+  - {type: bullets, title: "対策は二点ある", bullets: ["一つ目の対策", "二つ目の対策"]}

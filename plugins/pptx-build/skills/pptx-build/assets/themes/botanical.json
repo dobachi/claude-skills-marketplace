@@ -1,0 +1,50 @@
+{
+  "name": "botanical",
+  "aspect": "16:9",
+  "color": {
+    "bg": "FFFFFF",
+    "ink": "22302A",
+    "muted": "4B5A52",
+    "accent": "2C7350",
+    "decor": "5E8F70",
+    "decor2": "AECBB4",
+    "head_ink": "22302A",
+    "surface": "F3F8F3",
+    "surface_hi": "E4EFE5",
+    "border": "C3D8C7",
+    "rule": "AECBB4",
+    "table_fill": "E4EFE5",
+    "table_ink": "22302A"
+  },
+  "font": {
+    "heading": "Yu Gothic Medium",
+    "body": "Yu Gothic",
+    "number": "Yu Gothic Medium"
+  },
+  "rule": true,
+  "pageNumbers": true,
+  "grid": {
+    "marginX": 0.92,
+    "top": 0.62,
+    "titleH": 1.04,
+    "gap": 0.36,
+    "titleW": 10.9,
+    "turnW": 9.05
+  },
+  "size": {
+    "title_max": 30,
+    "title_min": 28
+  },
+  "shape": {
+    "unit": 0.0833,
+    "radius": 0,
+    "line": 0.75
+  },
+  "decor": {
+    "content": "botanical",
+    "cover": "botanical",
+    "section": "botanical",
+    "parts": "soft",
+    "table": "fill"
+  }
+}

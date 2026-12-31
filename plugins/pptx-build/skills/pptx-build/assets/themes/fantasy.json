@@ -1,0 +1,50 @@
+{
+  "name": "fantasy",
+  "aspect": "16:9",
+  "color": {
+    "bg": "11131B",
+    "glow": "2A2F45",
+    "ink": "F3EAD6",
+    "muted": "CFC4AC",
+    "accent": "EE7A62",
+    "decor": "C9A25A",
+    "decor2": "7D6840",
+    "head_ink": "E6C47E",
+    "surface": "191C28",
+    "surface_hi": "222638",
+    "border": "7D6840",
+    "rule": "7D6840",
+    "table_fill": "2C3148",
+    "table_ink": "E6C47E"
+  },
+  "font": {
+    "heading": "BIZ UDPMincho Medium",
+    "body": "BIZ UDPMincho",
+    "number": "BIZ UDPMincho Medium"
+  },
+  "rule": true,
+  "pageNumbers": true,
+  "grid": {
+    "marginX": 1.05,
+    "top": 0.66,
+    "titleH": 1.04,
+    "footY": 6.66,
+    "gap": 0.4
+  },
+  "size": {
+    "title_max": 30,
+    "title_min": 28
+  },
+  "shape": {
+    "unit": 0.0833,
+    "radius": 0,
+    "line": 0.75
+  },
+  "decor": {
+    "content": "ornate",
+    "cover": "ornate",
+    "section": "ornate",
+    "parts": "plaque",
+    "table": "fill"
+  }
+}

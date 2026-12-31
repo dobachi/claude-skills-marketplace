@@ -103,19 +103,21 @@ behind thin Japanese strokes.
 
 ### Decoration (`decor`, theme JSON only)
 
-Off in the plain presets. `bold-band`, `pop` and `classic-frame` set it; copy one to make your own.
+Off in the plain presets. `botanical`, `cyber`, `fantasy` and `classic-frame` set it; copy one to make your own.
 
 | Key | Values |
 |---|---|
-| `content` | `band` (title on a full-width band), `side` (stripe down the left edge), `frame` |
-| `cover`, `section` | `fill` (page in the decor color, blocks at the right), `shapes` (circles), `frame` |
-| `parts` | `header` (label on a filled strip), `tint` (rounded, tinted), `outline`: `cards` and `steps` |
-| `table` | `fill` (header row in the decor color) |
+| `content`, `cover`, `section` | `frame` (double frame, double rule under titles), `ornate` (notched gold frame, jewels, glow; cover and dividers centered), `botanical` (leafy sprigs growing in from the corners), `cyber` (a processor and its traces over a grid floor; content pages as a window with title and status bars) |
+| `parts` | `outline`, `chamfer` (cut-corner panel), `plaque` (notched panel), `soft` (pale panel with a colored top edge): `cards` and `steps` |
+| `table` | `fill` (header row in `table_fill`) |
 
-Colors: `decor` and `decor2` paint the ornament, `title_ink` the title on a band, `head_ink` the
-column headings. `accent` stays the highlight, so pick one that differs from `decor`. The ornament
-is drawn on the layouts, behind the placeholders. A title band leaves no room for `eyebrow`, and
-filled covers and dividers carry no footer. Default mode only.
+Colors: `decor` and `decor2` paint the ornament, `glow` the middle of an `ornate` or `cyber` ground, `grid` the lines of a `cyber` one, `head_ink`
+the column and card headings, `table_fill` / `table_ink` the table header. `accent` stays the
+highlight. The ornament is drawn on the layouts, behind the placeholders. `invert:` is ignored with
+`ornate` and `cyber`, which are already dark grounds. `bullets: [">", "-"]` changes the
+bullet glyphs of the two levels. `titleW` (content titles) and `turnW` (cover and
+dividers) in `grid` narrow the title, in inches, so a long one stops short of a corner ornament.
+Default mode only.
 
 **The ground decides the direction.** A `bg` darker than mid-grey puts the deck in
 dark mode: surfaces and borders become dark tints of the accent, and an `invert:`

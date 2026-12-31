@@ -420,14 +420,15 @@ change with the look.
 | `warm` | Approachable | Cream paper, terracotta highlight, heavier line |
 | `slate-dark` | Screen-first, dark rooms | Charcoal ground, amber highlight; every derived tone flips with it |
 
-Three more are **deliberately decorated**, for a kickoff, a recruiting talk, a ceremony, or an
+Four more are **deliberately decorated**, for a kickoff, a recruiting talk, a ceremony, or an
 audience that expects a designed template. Use them only when the user asks for something
 showier; the plain presets stay the default.
 
 | Preset | Taste | What it draws |
 |---|---|---|
-| `bold-band` | Strong corporate | Navy title band with an orange edge, filled cover and dividers, header strips on cards and tables |
-| `pop` | Bright, friendly | Teal, yellow and coral; circles on the cover, a colored stripe down the side, rounded tinted cards |
+| `botanical` | Clean, natural | White paper with leafy sprigs in soft greens growing in from the corners; pale panels with a green top edge |
+| `cyber` | Cyber, dark | Near-black ground; a processor with its traces and a grid floor on the cover, content pages as an application window with title and status bars, fixed-width type, `>` bullets, magenta highlight |
+| `fantasy` | Western role-playing game | Near-black ground with a glow, gold notched frame and jewels, centered cover, notched panels, Mincho |
 | `classic-frame` | Formal, traditional | Mincho, a double frame round the page, a double rule under titles, deep green |
 
 Their ornament sits on the slide **layouts**, not on each slide, so it cannot drift between pages

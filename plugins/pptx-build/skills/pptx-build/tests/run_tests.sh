@@ -84,14 +84,20 @@ CASES=(
   "has:size.source is 9pt|python3 $A/validate_deck.py $f/bad-highlight.yaml"
 
   # ---- 装飾の強いテーマ: 飾りはレイアウトに 1 回だけ置く。スライドごとには描かない ----
-  # 3 種とも生成・監査・往復が通る (0)。飾りのない既定では「飾りがない」と言い (1)、読めなければ止まる (2)。
-  "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/d0.pptx --theme $A/themes/bold-band.json && python3 $A/audit_pptx.py $TMP/d0.pptx --quiet && python3 roundtrip_check.py $f/archetype-deck.yaml $TMP/d0.pptx"
-  "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/e0.pptx --theme $A/themes/bold-band.json && python3 decor_check.py $TMP/e0.pptx"
-  "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/d1.pptx --theme $A/themes/pop.json && python3 $A/audit_pptx.py $TMP/d1.pptx --quiet && python3 roundtrip_check.py $f/archetype-deck.yaml $TMP/d1.pptx"
-  "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/e1.pptx --theme $A/themes/pop.json && python3 decor_check.py $TMP/e1.pptx"
+  # 4 種とも生成・監査・往復が通る (0)。飾りのない既定では「飾りがない」と言い (1)、読めなければ止まる (2)。
+  "0|sed '/^    invert: true/d' $f/archetype-deck.yaml > $TMP/plain.yaml && cp $f/figure.png $TMP/ && python3 $A/build_deck.py $TMP/plain.yaml -o $TMP/d0.pptx --theme $A/themes/fantasy.json && python3 $A/audit_pptx.py $TMP/d0.pptx --quiet && python3 roundtrip_check.py $TMP/plain.yaml $TMP/d0.pptx"
+  "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/e0.pptx --theme $A/themes/fantasy.json && python3 decor_check.py $TMP/e0.pptx"
+  "0|sed '/^    invert: true/d' $f/archetype-deck.yaml > $TMP/plain3.yaml && cp $f/figure.png $TMP/ && python3 $A/build_deck.py $TMP/plain3.yaml -o $TMP/d3.pptx --theme $A/themes/cyber.json && python3 $A/audit_pptx.py $TMP/d3.pptx --quiet && python3 roundtrip_check.py $TMP/plain3.yaml $TMP/d3.pptx"
+  "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/e3.pptx --theme $A/themes/cyber.json && python3 decor_check.py $TMP/e3.pptx"
+  "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/d1.pptx --theme $A/themes/botanical.json && python3 $A/audit_pptx.py $TMP/d1.pptx --quiet && python3 roundtrip_check.py $f/archetype-deck.yaml $TMP/d1.pptx"
+  "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/e1.pptx --theme $A/themes/botanical.json && python3 decor_check.py $TMP/e1.pptx"
   "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/d2.pptx --theme $A/themes/classic-frame.json && python3 $A/audit_pptx.py $TMP/d2.pptx --quiet && python3 roundtrip_check.py $f/archetype-deck.yaml $TMP/d2.pptx"
   "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/e2.pptx --theme $A/themes/classic-frame.json && python3 decor_check.py $TMP/e2.pptx"
   "1|python3 decor_check.py $f/clean-deck.pptx"
+  # invert は「デッキの地と逆のページ」。暗いデッキの普通のページを反転と読まない。
+  "0|python3 $A/build_deck.py $f/invert-deck.yaml -o $TMP/i1.pptx --theme $A/themes/slate-dark.json && python3 roundtrip_check.py $f/invert-deck.yaml $TMP/i1.pptx"
+  "0|python3 $A/build_deck.py $f/invert-deck.yaml -o $TMP/i2.pptx --theme $A/themes/botanical.json && python3 roundtrip_check.py $f/invert-deck.yaml $TMP/i2.pptx"
+  "0|python3 $A/build_deck.py $f/invert-deck.yaml -o $TMP/i3.pptx --theme $A/themes/fantasy.json 2>&1 | grep -q 'invert is ignored'"
   "2|python3 decor_check.py $f/not-a-deck.txt"
 
   # ---- テンプレート流し込み: 出典・章の名前・章番号が名前つきプレースホルダに入るか ----
