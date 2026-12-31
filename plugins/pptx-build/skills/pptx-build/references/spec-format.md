@@ -24,9 +24,9 @@ The deck spec is YAML or JSON (detected by file extension). Two top-level keys: 
 | `bg` | `FFFFFF` | Slide background hex (no `#` needed). `FAFAFA` for softer paper |
 | `ink` | `1A1A1A` | Primary text. Avoid pure `000000` (halation) |
 | `muted` | `6B7280` | Secondary text, captions, sources |
-| `accent` | `2F5DA8` | The single accent — hairline + emphasis only |
-| `rule` | `true` | The short accent rule on the pages that mark a turn (`title` / `section` / `statement`). `"all"` also draws it under every content title; `false` drops it |
-| `eyebrow` | `true` | Running section label (number + section title) above each content title, from the first `section` on. `false` drops it |
+| `accent` | `2F5DA8` | The single accent, only on the thing the slide points at |
+| `rule` | `true` | A thin grey rule across the text width on `title` and `section` pages. `"all"` also draws it under every content title; `false` drops it |
+| `eyebrow` | `false` | `true` puts a running section label (number + section title) above each content title, from the first `section` on. Worth it only in a long deck |
 | `footer` | — | Running footer text (e.g. `© 2026 Example Corp.`), written into every slide's **FOOTER placeholder**, right-aligned beside the page number. Works in template-fill mode too, when the template's layouts have a footer placeholder |
 | `presenter` / `affiliation` / `date` | — | Defaults for the title slide's presenter block (`author` / `organization` are accepted as aliases) |
 | `font_heading` | `Yu Gothic Medium` | Heading typeface |
@@ -45,20 +45,24 @@ Every size the default renderer uses is routed through one type scale, so text c
 
 | Key | Default | Used for |
 |---|---|---|
-| `title_max` / `title_min` | `30` / `24` | Title auto-fit range — see below |
+| `title_max` / `title_min` | `30` / `28` | Title auto-fit range — see below |
 | `title_slide` / `title_slide_min` | `40` / `28` | Deck-title auto-fit range on the title slide (largest size that keeps it to two lines; warns past that) |
 | `body` / `body_sub` | `18` / `16` | Bullets at level 0 / level 1+ |
-| `caption` / `caption_note` | `15` / `14` | Figure caption label / explanation (`image` slide) |
+| `caption` / `caption_note` | `18` / `18` | Figure caption label / explanation (`image` slide) |
 | `body_lead` | `20` | The `lead:` sentence under the title (bold) |
 | `title_min` | `28` | Floor of the title auto-fit; a title that needs a third line here is two claims |
-| `tile_number` / `tile_label` / `tile_delta` | `32` / `12` / `12` | Dashboard tiles |
+| `tile_number` / `tile_label` / `tile_delta` | `28` / `14` / `14` | Dashboard tiles |
 | `panel_label` / `panel_heading` / `panel_lead` / `panel_body` / `panel_note` | `12` / `18` / `15` / `14` / `12` | Text blocks on `panels` / `dashboard` (a page that is read, so 12 pt is the floor) |
 | `panel_fig_label` / `panel_fig_sub` / `panel_fig` | `14` / `12` / `12` | Labels inside native figures |
-| `big_caption` | `20` | Caption under a `big_number` |
+| `big_caption` | `24` | Caption under a `big_number` |
 | `statement` / `statement_min` | `40` / `30` | Statement auto-fit range (largest size that keeps the sentence to three lines) |
-| `section_number` | `88` | The section number, set as the divider's figure (same size as `big_number`) |
-| `eyebrow` | `12` | Running section label above content titles |
+| `eyebrow` | `14` | Running section label above content titles |
 | `subtitle` `section` `quote` `source` `page_number` … | see `SIZE_DEFAULTS` in `build_deck.py` | Other elements |
+
+**Small print has a floor too.** `validate_deck.py` warns when an annotation size (`source`,
+`eyebrow`, `chart_label`, `axis`, captions, tiles) is set under 14 pt, or `page_number` under 12.
+Text shrunk until it fits is itself a sign of a generated deck: cut words or split the slide.
+Text that explains the subject (`caption_note`, `part_text`) is body-sized, 18 pt.
 
 ```yaml
 meta:
@@ -76,16 +80,16 @@ them — every gap, padding and offset in a part is an integer multiple of `unit
 | Key | Default | Meaning |
 |---|---|---|
 | `unit` | `0.0833` | The spacing scale's base, in inches (8 px at 96 dpi) |
-| `radius` | `0.06` | The **only** corner radius. `0` gives square corners |
+| `radius` | `0` | The **only** corner radius; the default is square corners |
 | `line` | `0.75` | The **only** line weight, in points |
-| `fill` | `0` | `cards` / `steps` only. `0`: as tall as the text needs (the row hugs the title). `0.4`–`0.9`: the row takes at least that share of the body region and the text is centered in each part. For a projected talk or a TV slide with a few words per card, where a hugging row leaves the lower half empty. A slide's own `fill:` overrides it |
+| `fill` | `0` | `cards` / `steps` only. `0`: the largest label and text the columns can carry, half the body region tall, set a little below the title. `0.4`–`0.9`: the row takes at least that share of the body region and the text is centered in each part. For a projected talk or a TV slide with a few words per card, that should fill the page. A slide's own `fill:` overrides it |
 
 ```yaml
 meta:
   shape: { radius: 0, line: 1 }     # a squarer, slightly firmer deck
 ```
 
-Four colors come with them, and by default all four are **derived from the
+Ruled lines (`rule`) are neutral grey. Four more colors come with them, and by default these are **derived from the
 accent** rather than being neutral greys: `surface` (a part's ground),
 `surface_hi` (a highlighted part's ground), `border` (its edge), and `invert_bg`
 (the dark page). A pure grey beside a colored accent reads as a second color; the
@@ -155,13 +159,13 @@ line and shortens when a footer is set.
 ### section (divider)
 ```yaml
 - type: section
-  number: "01"                       # optional — the page's figure: large, muted
+  number: "1"                        # optional; set on the title's line as "1. Title"
   title: "Section name"
 ```
-Composition: number / rule / title. The number is set at `section_number` (88pt,
-the `big_number` size) in the muted slot, so keep it to a digit or two
-(`validate_deck.py` warns past 4 characters). From this slide
-on, every content page carries `number  title` as its running label (`eyebrow`).
+Composition: `1. Title` on one line, on a thin grey rule. The number is the size of the words
+it numbers and is never zero-padded (`"01"` is drawn as `1.`). A short deck does not need
+divider pages at all. With `meta.eyebrow: true`, every content page from here on carries
+`1. Title` as its running label.
 
 ### bullets
 ```yaml
@@ -193,7 +197,7 @@ Both columns split the same grid content width — edges align by construction.
 ```yaml
 - type: big_number
   title: "Action title"
-  number: "94%"                      # large accent figure
+  number: "94%"                      # 60pt, centered, in the accent
   caption: "what the number is"      # optional
   source: "…"                        # optional
 ```
@@ -204,7 +208,7 @@ Both columns split the same grid content width — edges align by construction.
   quote: "The quotation text."
   attribution: "Name"                # optional
 ```
-Set in from the margin beside a vertical accent bar (`part/quote-bar`), the way
+Set in from the margin beside a thin grey bar (`part/quote-bar`), the way
 print marks a block quote. No rule: the bar is the mark. Built on "Title Only".
 
 ### image
@@ -500,7 +504,7 @@ figure:
 `rows` may also be a list of dicts keyed by the `columns` names. The table is inserted at the
 **body placeholder's** region and adopts its placeholder marker, so it stays master-governed.
 Default mode draws it plain — no banded template style, transparent cells, bold header with an
-accent hairline under it, light hairlines between rows; template-fill mode uses the template's
+ink hairline under it, grey hairlines between rows; template-fill mode uses the template's
 own table style, and `font_size` sets the text size of every cell (and lets rows shrink to
 fit), for templates whose table style is too large for the body region. Readability ceilings the linter enforces: **6 columns, ~8 rows**. Beyond that,
 split the table or move the detail to an appendix — a slide is not a spreadsheet.
@@ -521,8 +525,15 @@ split the table or move the detail to an appendix — a slide is not a spreadshe
   x_title: "距離（km）"   # optional; axis titles with the unit. x = category axis (vertical in `bar`),
   y_title: "時間（分）"    #   y = value axis. Not for pie/doughnut
   data_labels: false     # optional
+  highlight: "3年目"      # optional; the category or series the title is about
   source: "出典: 社内試算 2026-07"
 ```
+**`highlight:` puts the color where the title points.** It takes a category (`"Q3"`), a series
+name, a list of either, or `{at: "Q3", style: outline}` for a heavy outline instead of a fill.
+A single-series `column` / `bar` chart with no `highlight` is drawn in one neutral grey, so set it
+whenever the title is about one bar. An unknown name is an ERROR in `validate_deck.py`. The value
+axis stays. Default mode only.
+
 Also inserted at the body placeholder's region with its placeholder marker. Default mode gives
 one accent-led palette, no chart-area border and **no chart title** — the slide title carries
 the message, so a chart title would repeat it. Template-fill mode leaves colors to the
@@ -652,16 +663,15 @@ equivalent units → `cards`; a real sequence → `steps`; two meaningful axes �
   cards:                              # 2-4 EQUIVALENT units
     - {label: "承認の直列化", text: "5部署を順に回すため平均42日"}
     - {label: "仕様の後出し", text: "着手後の変更が6割で発生"}
-  emphasis: 1                         # optional, 1-based: tint one card
+  emphasis: 1                         # optional, 1-based: color one label
   source: "出典: …"
 ```
 Equivalence is the condition. Items that are not the same kind of thing are a
-list — use `bullets`. The row starts at the top of the body region, directly
-under the title, and takes only the height its text needs; every card is the
-same height, so the eye compares them instead of ranking them. It is not
-centered in the region — a centered row leaves a hole above and below it. For a talk deck with few
-words per card, `meta.shape.fill` (or a slide's `fill: 0.8`) makes the cards taller instead,
-still starting under the title.
+list; use `bullets`. The units are columns separated by thin vertical lines: no fill, no box,
+no rounded corners. Label and text are set as large as the columns allow, the columns are at
+least half the body region tall, and the row sits a little below the title, so a few words per
+column do not leave a thin strip above an empty half page. `meta.shape.fill` (or a slide's
+`fill: 0.8`) makes the row taller still.
 
 ### steps
 ```yaml
@@ -673,7 +683,7 @@ still starting under the title.
     - {label: "決裁", text: "役員"}
 ```
 The **only** archetype that draws arrows, because here the arrow encodes the
-order the content actually has. Stages are numbered (01, 02, …) for the same
+order the content actually has. Stages are numbered (1, 2, …) for the same
 reason. If the items have no order, they are `cards`.
 
 ### lead
@@ -737,31 +747,30 @@ One sentence, alone — the deck's punctuation at a turn or a verdict. Keep it t
 about 46 display-width characters so it lands in one breath. It is not "a slide
 with little on it": emptiness here is the emphasis.
 
-Composition: sentence / rule / gloss. Built on its own **"Statement"** layout
+Composition: sentence / gloss, no rule. Built on its own **"Statement"** layout
 (the stock "Content with Caption" layout, renamed): the sentence sits in the
-TITLE placeholder, bottom-anchored onto the rule so its baseline is the same
-whether it runs one line or three; `sub` goes in the layout's BODY placeholder
-below the rule. The size auto-fits down from `statement` to `statement_min`
-within three lines and warns past that — a fourth line means two sentences.
+TITLE placeholder, bottom-anchored so its baseline is the same whether it runs
+one line or three; `sub` goes in the layout's BODY placeholder below it. The size
+auto-fits down from `statement` to `statement_min` within three lines and warns
+past that: a fourth line means two sentences.
 
-#### The four large-type pages are four compositions
-| Type | Composition | What marks it |
+#### The four large-type pages
+| Type | Composition | Line |
 |---|---|---|
-| `title` | rule / title / subtitle, upper-middle of the page | rule above |
-| `section` | large muted number / rule / title | the number |
-| `statement` | sentence / rule / gloss, baseline just below the middle | rule below |
-| `quote` | indented block beside a vertical bar | the bar, no rule |
+| `title` | title / rule / subtitle, with name, affiliation and date near the foot | thin grey rule across the text width |
+| `section` | `1. Title` / rule | the same rule |
+| `statement` | sentence / gloss, baseline just below the middle | none |
+| `quote` | indented block beside a thin grey bar | the bar |
 
-Same three elements (a block of type, a short rule, a line of gloss), fixed once
-per layout. A deck whose openers, dividers and verdicts all look like "a line and
-a bold sentence" reads as generated; these do not share a skeleton.
+There is no short colored dash and no oversized `01`: those two marks are what makes an
+opener or a divider read as generated.
 
 ## Contrast — the dark page and the tonal chart
 
 ### invert (section / statement only)
 ```yaml
 - type: section
-  number: "02"
+  number: "2"
   title: "打ち手"
   invert: true            # deep accent-toned page, light text, lighter rule
 ```

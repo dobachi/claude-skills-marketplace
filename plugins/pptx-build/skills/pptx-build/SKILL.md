@@ -110,8 +110,8 @@ because a one-pager is read on paper, not projected.
 
 ## The three guarantees this skill is built around
 
-1. **White-based and quiet (default mode).** `#FFFFFF`/`#FAFAFA` paper, near-black ink (`#1A1A1A`, never pure black), a single accent used only for a hairline and emphasis. No gradients, shadows, WordArt, or clipart.
-2. **No drifting bands (default mode).** The classic ugly AI/Office tell is a full-width colored rectangle behind each title that ends up a few pixels off from slide to slide. This skill **never draws per-slide bands.** The accent is a short rule whose coordinates are computed once from the shared grid, so it is identical on every page that carries it and cannot drift — and by default only the pages that mark a turn (`title` / `section` / `statement`) carry it; content titles stand on weight and whitespace alone (`meta.rule: "all"` puts it back under them). See `references/anti-band-design.md`.
+1. **White-based and quiet (default mode).** `#FFFFFF`/`#FAFAFA` paper, near-black ink (`#222222`), neutral grey rules, and one accent that appears only on the thing the slide points at (`emphasis:`, a chart's `highlight:`, a `big_number`). No gradients, shadows, WordArt, or clipart.
+2. **No drifting bands (default mode).** The classic ugly AI/Office tell is a full-width colored rectangle behind each title that ends up a few pixels off from slide to slide. This skill **never draws per-slide bands.** The only line is a thin grey rule across the text width on `title` and `section` pages, computed once from the shared grid (`meta.rule: "all"` adds it under content titles, `false` drops it). See `references/anti-band-design.md`.
 3. **Honors a real template (template-fill mode).** Pass `--template corp.pptx`. python-pptx opens it, and each spec slide is mapped to one of the template's **layouts** and written into its **placeholders** (title, body, subtitle, picture). The template's own master/theme/fonts/logos come through untouched. See `references/template-mode.md`. A template that names placeholders for the source line, the section label and the section number, and ships a figure-and-text layout, gets those filled too — then nothing but the composed parts is drawn per slide.
 
 ## Three more things the default mode guarantees
@@ -384,7 +384,7 @@ can tell a composed graphic from a floated textbox.
 are inserted at the **body placeholder's** region and adopt its placeholder marker — the same
 thing PowerPoint does when you insert a table into a content placeholder — so they stay
 master-governed instead of becoming free objects. In default mode the table is drawn plain
-(no banded template style): header row bold with an accent hairline under it, body rows
+(no banded template style): header row bold with an ink hairline under it, body rows
 separated by a light hairline, transparent cells. Charts get one accent-led series palette,
 no chart-area border, no chart title (the slide title carries the message), and a legend only
 when there is more than one series. In template-fill mode both inherit the template's own
@@ -413,10 +413,12 @@ change with the look.
 
 | Preset | Taste | What it changes |
 |---|---|---|
-| `minimal-white` | Quiet, neutral, the default | White paper, blue accent, 0.06in radius |
-| `editorial` | Serif, printed-page | Mincho faces, square corners, wide margins, larger title |
-| `warm` | Approachable, human | Cream paper, terracotta accent, rounder corners, heavier line |
-| `slate-dark` | Screen-first, technical | Dark ground; every derived tone flips with it |
+| `minimal-white` | Quiet, neutral, the default | White paper, grey rules, blue for the one highlight |
+| `mono` | Print, formal documents | White paper, black only; emphasis is weight and tone |
+| `navy` | Corporate, board papers | White paper, navy ink, dark red for the one highlight |
+| `editorial` | Serif, printed-page | Mincho faces, wide margins, larger title |
+| `warm` | Approachable | Cream paper, terracotta highlight, heavier line |
+| `slate-dark` | Screen-first, dark rooms | Charcoal ground, amber highlight; every derived tone flips with it |
 
 **A dark preset is a whole-deck decision, not a slide effect.** Set a dark `bg`
 and the derivation flips: surfaces and borders become dark tints of the accent,

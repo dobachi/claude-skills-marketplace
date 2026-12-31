@@ -65,6 +65,24 @@ CASES=(
   "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/t3.pptx --theme $A/themes/slate-dark.json"
   "0|python3 $A/audit_pptx.py $TMP/t3.pptx --quiet"
 
+  # ---- 既定の見た目: 生成物らしく見える印（短い色線・巨大な章番号・箱・小さすぎる字）が戻っていないか ----
+  # いまの既定で作ったデッキにはなく (0)、2.27 以前の既定で作った固定フィクスチャでは見つかり (1)、
+  # 読めないファイルでは止まる (2)。グラフの highlight は指した棒だけに色か枠が付き、知らない名前と
+  # 小さすぎる注釈は検証で指摘する。
+  "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/look.pptx && python3 look_check.py $TMP/look.pptx"
+  "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/look2.pptx && python3 look_check.py $TMP/look2.pptx"
+  "1|python3 look_check.py $f/clean-deck.pptx"
+  "has:part/card is a box|python3 look_check.py $f/archetype-deck.pptx"
+  "2|python3 look_check.py $f/not-a-deck.txt"
+  "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/t4.pptx --theme $A/themes/mono.json && python3 $A/audit_pptx.py $TMP/t4.pptx --quiet"
+  "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/t5.pptx --theme $A/themes/navy.json && python3 $A/audit_pptx.py $TMP/t5.pptx --quiet"
+  "0|python3 $A/validate_deck.py $f/highlight-deck.yaml"
+  "0|python3 $A/build_deck.py $f/highlight-deck.yaml -o $TMP/hl.pptx && python3 $A/audit_pptx.py $TMP/hl.pptx --quiet"
+  "has:HL [2] fill [0] outline 1. 現状|python3 -c \"from pptx import Presentation as P; s=P('$TMP/hl.pptx').slides; c=[[x for x in y.shapes if x.has_chart][0].chart.plots[0].series[0] for y in list(s)[1:]]; print('HL',[k for k in range(3) if c[0].points[k].format.fill.type==1 and str(c[0].points[k].format.fill.fore_color.rgb)=='2F5DA8'],'fill',[k for k in [0] if c[1].points[k].format.line.width.pt==3],'outline',s[0].shapes.title.text)\""
+  "1|python3 $A/validate_deck.py $f/bad-highlight.yaml"
+  "has:highlight 'Q4' is not one of|python3 $A/validate_deck.py $f/bad-highlight.yaml"
+  "has:size.source is 9pt|python3 $A/validate_deck.py $f/bad-highlight.yaml"
+
   # ---- テンプレート流し込み: 出典・章の名前・章番号が名前つきプレースホルダに入るか ----
   # 置き場のあるテンプレートでは全部プレースホルダに入り、置き去りのテキストボックスが
   # 出ない (0)。置き場のないテンプレートでは、出典を黙って落とさず警告する (1)。

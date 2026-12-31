@@ -140,7 +140,7 @@ figure[hidden] { display:none; }
 .rb { display:flex; flex-wrap:wrap; gap:6px; align-items:flex-start; margin-top:0; padding:8px; border:1px solid var(--line); border-top:0; background:var(--card); }
 .rb.has { border-left:3px solid var(--accent); }
 .rbb { display:flex; flex-wrap:wrap; gap:6px; align-items:center; flex:1 1 100%; }
-.rbb button { font:inherit; font-size:13px; padding:3px 12px; border-radius:999px; border:1px solid var(--line); background:var(--bg); color:var(--fg); cursor:pointer; }
+.rbb button { font:inherit; font-size:14px; padding:7px 16px; border-radius:999px; border:1px solid var(--line); background:var(--bg); color:var(--fg); cursor:pointer; }
 .rbb button[aria-pressed="true"] { color:#fff; border-color:transparent; background:var(--accent); }
 .rbb button[aria-pressed="true"][data-i="0"] { background:var(--ok); }
 .rbb button[aria-pressed="true"][data-i="1"] { background:var(--fix); }
@@ -148,9 +148,9 @@ figure[hidden] { display:none; }
 :root[data-theme="dark"] .rbb button[aria-pressed="true"] { color:#11161d; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rbb button[aria-pressed="true"] { color:#11161d; } }
 .rbs { margin-left:auto; font-size:11px; color:var(--muted); }
-.rbb button.rbdone { margin-left:8px; font-size:12px; padding:2px 10px; color:var(--muted); border-style:dashed; }
+.rbb button.rbdone { margin-left:8px; font-size:13px; padding:6px 14px; color:var(--muted); border-style:dashed; }
 .rbb button.rbdone[disabled] { opacity:.4; cursor:default; }
-.rb button.rbok { flex:0 0 auto; align-self:stretch; font:inherit; font-size:13px; padding:3px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+.rb button.rbok { flex:0 0 auto; align-self:stretch; font:inherit; font-size:14px; padding:7px 16px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
 .rb button.rbok[disabled] { background:transparent; color:var(--muted); border-color:var(--line); cursor:default; }
 .rbs.pend { color:var(--ask); }
 .rbh { flex:1 1 100%; margin:2px 0 0; padding-left:1.4em; font-size:11px; line-height:1.4; color:var(--muted); }

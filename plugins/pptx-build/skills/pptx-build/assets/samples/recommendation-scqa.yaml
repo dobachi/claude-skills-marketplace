@@ -28,7 +28,7 @@ slides:
       - "理由③: 再配分しても既存の定着改善は毀損しない"
 
   - type: section
-    number: "01"
+    number: "1"
     title: "なぜ再配分すべきか"
 
   - type: bullets
@@ -59,7 +59,7 @@ slides:
     source: "出典: 施策別効果測定 2026-Q1"
 
   - type: section
-    number: "02"
+    number: "2"
     title: "実行プランと依頼事項"
 
   - type: bullets

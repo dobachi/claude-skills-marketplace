@@ -20,7 +20,7 @@ slides:
     source: "出典: 社内BIダッシュボード 2026-05集計"
 
   - type: section
-    number: "01"
+    number: "1"
     title: "計画に対する進捗"
 
   - type: big_number
@@ -45,7 +45,7 @@ slides:
     source: "出典: 月次KPIレポート 2026-05"
 
   - type: section
-    number: "02"
+    number: "2"
     title: "リスクと対策"
 
   - type: bullets

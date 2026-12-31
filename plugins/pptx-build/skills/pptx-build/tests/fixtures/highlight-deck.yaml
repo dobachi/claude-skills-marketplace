@@ -1,0 +1,18 @@
+slides:
+  - {type: section, number: "01", title: "現状"}
+  - type: chart
+    title: "紹介経由はQ3に最も伸びた"
+    lead: "Q3は前の期より19件多い"
+    chart: column
+    categories: ["Q1", "Q2", "Q3"]
+    series: [{name: "紹介経由", values: [38, 52, 71]}]
+    highlight: "Q3"
+    source: "出典: 月次KPIレポート"
+  - type: chart
+    title: "Q1だけが計画を下回った"
+    lead: "Q2以降は計画を上回っている"
+    chart: bar
+    categories: ["Q1", "Q2", "Q3"]
+    series: [{name: "紹介経由", values: [38, 52, 71]}]
+    highlight: {at: "Q1", style: outline}
+    source: "出典: 月次KPIレポート"

@@ -569,6 +569,12 @@ def validate(spec, theme, g, require_brief=False):
     def add(sev, idx, msg):
         findings.append({"severity": sev, "slide": idx, "message": msg})
 
+    # Small print: annotations shrunk below a readable size (see SMALL_PRINT_MIN).
+    for key, floor in B.SMALL_PRINT_MIN.items():
+        if theme["size"].get(key, floor) < floor:
+            add(WARN, 0, "size.%s is %gpt — annotations stay at %dpt or larger; cut words or "
+                         "split the slide instead of shrinking" % (key, theme["size"][key], floor))
+
     # deck-level structure
     if not any(s.get("type") == "title" for s in slides):
         add(INFO, 0, "no title slide — add a title (with date/version) so the deck opens with its subject")
@@ -664,6 +670,16 @@ def validate(spec, theme, g, require_brief=False):
                     % (len(s["widths"]), ncols))
         if t == "chart":
             kind = str(s.get("chart", "column")).lower()
+            _ser = s.get("series") or []
+            if isinstance(_ser, dict):
+                _ser = [{"name": k} for k in _ser]
+            _st, _, _, _bad = B._highlight(s, [str(c) for c in (s.get("categories") or [])],
+                                           [x for x in _ser if isinstance(x, dict)])
+            if _bad:
+                add(ERROR, i, "chart highlight %s is not one of its categories or series"
+                    % ", ".join(repr(b) for b in _bad))
+            if _st not in ("fill", "outline"):
+                add(ERROR, i, "chart highlight style %r — use fill or outline" % _st)
             if kind not in B._CHART_TYPES:
                 add(WARN, i, "unknown chart type %r — use one of %s"
                     % (kind, "/".join(sorted(B._CHART_TYPES))))

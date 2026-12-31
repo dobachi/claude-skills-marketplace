@@ -20,7 +20,7 @@ slides:
       - "唯一の懸念だった移行リスクには有効な緩和策がある"
 
   - type: section
-    number: "01"
+    number: "1"
     title: "評価の前提"
 
   - type: bullets
@@ -33,7 +33,7 @@ slides:
         level: 1
 
   - type: section
-    number: "02"
+    number: "2"
     title: "評価結果"
 
   - type: two_col
@@ -59,7 +59,7 @@ slides:
     source: "出典: 調達見積 / 財務モデル 2026-Q1"
 
   - type: section
-    number: "03"
+    number: "3"
     title: "意思決定"
 
   - type: bullets

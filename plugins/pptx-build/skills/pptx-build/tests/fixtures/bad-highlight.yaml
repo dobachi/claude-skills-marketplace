@@ -1,0 +1,9 @@
+meta:
+  size: {source: 9}
+slides:
+  - type: chart
+    title: "紹介経由はQ3に最も伸びた"
+    chart: column
+    categories: ["Q1", "Q2", "Q3"]
+    series: [{name: "紹介経由", values: [38, 52, 71]}]
+    highlight: "Q4"

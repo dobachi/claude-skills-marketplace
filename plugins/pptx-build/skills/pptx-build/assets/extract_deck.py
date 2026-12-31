@@ -722,6 +722,10 @@ def extract(path, media_dir, spec_dir, slides_arg=None, keep_notes=True):
             elif SECTION_NUM_RE.match(title or "") and body_paras:
                 s["number"] = title.strip(".．、) ")
                 s["title"] = " ".join(t for _, t in body_paras)
+            else:       # "1. Title" on one line, which is how build_deck writes it
+                m = re.match(r"^\s*(\d{1,2}|[IVX]{1,4})[.．]\s+(\S.*)$", title or "")
+                if m:
+                    s["number"], s["title"] = m.group(1), m.group(2)
         elif kind == "bullets":
             items = _items(body_paras)
             if items:

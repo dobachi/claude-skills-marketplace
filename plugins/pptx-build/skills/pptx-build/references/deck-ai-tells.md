@@ -33,6 +33,13 @@ Not detected mechanically; check in the rendered PNGs.
 - **Icons per bullet, one per idea**: the content does not have icons; the template did.
 - **Every card the same height with the same two-line label**: real content is uneven; let the
   `lead` archetype or a `statement` break the row.
+- **A short colored dash by the title, an oversized `01` on dividers**: use a thin grey rule across
+  the text width, and `1. Title` on one line.
+- **The accent everywhere**: rules, subheads, numbers and charts all in one blue. Color the one
+  thing the slide points at; mark subheads with weight or a `■`.
+- **Rows of tinted, rounded cards**: separate columns with a line, not a box.
+- **Tiny pale annotations**: sources and labels at 10-12 pt in light grey. Keep 14 pt and a dark
+  grey, and carry fewer of them.
 - **Gradient bands, drop shadows, rounded everything**: the default mode draws none; a template
   that insists is the template's choice.
 - **Title case or sentence fragments in Japanese**: 体言止め headings in a row read as a table of

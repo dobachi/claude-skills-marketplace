@@ -1,0 +1,31 @@
+{
+  "name": "mono",
+  "aspect": "16:9",
+  "color": {
+    "bg": "FFFFFF",
+    "ink": "111111",
+    "muted": "4D4D4D",
+    "accent": "111111"
+  },
+  "font": {
+    "heading": "Yu Gothic Medium",
+    "body": "Yu Gothic",
+    "number": "Yu Gothic Medium"
+  },
+  "rule": true,
+  "pageNumbers": true,
+  "grid": {
+    "marginX": 0.92,
+    "top": 0.62,
+    "titleH": 1.04
+  },
+  "size": {
+    "title_max": 30,
+    "title_min": 28
+  },
+  "shape": {
+    "unit": 0.0833,
+    "radius": 0,
+    "line": 0.75
+  }
+}

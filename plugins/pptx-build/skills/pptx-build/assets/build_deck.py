@@ -5,7 +5,7 @@ Engine: python-pptx. Two rendering paths, ONE spec format:
 
   1. Default (no --template): build from a blank presentation and place text on a
      single shared grid. White background, dark ink, one restrained accent, and a
-     short accent hairline whose coordinates are computed once from the grid — so
+     thin neutral rule whose coordinates are computed once from the grid — so
      it is identical on every slide of a family and cannot drift. This is the
      "looks human-designed" path.
 
@@ -65,19 +65,25 @@ def load_theme(path):
 # floor it warns to split the slide instead of shrinking (see _check_overflow).
 SIZE_DEFAULTS = {
     "title_max": 34, "title_min": 28, "title_slide": 40, "title_slide_min": 28, "subtitle": 20,
-    "section": 34, "section_number": 88,     # the number is the page's figure (= big_number)
+    "section": 34,
     "body": 18, "body_sub": 16, "min_body": 16,
     "body_lead": 20,                         # the one sentence that supports the title (`lead:`)
-    "tile_number": 32, "tile_label": 12, "tile_delta": 12,   # dashboard tiles
-    "big_number": 88, "big_caption": 20,
+    "tile_number": 28, "tile_label": 14, "tile_delta": 14,   # dashboard tiles
+    "big_number": 60, "big_caption": 24,
     "quote": 28, "quote_attr": 18,
-    "caption": 15, "caption_note": 14,
-    "table": 15, "table_header": 15, "chart_label": 12,
-    "source": 11, "page_number": 11, "eyebrow": 12,
+    "caption": 18, "caption_note": 18,     # explanation of the subject, not small print
+    "table": 16, "table_header": 16, "chart_label": 14,
+    "source": 14, "page_number": 12, "eyebrow": 14,   # small print: see SMALL_PRINT_MIN
     # composed parts (cards / steps / matrix) and the statement archetype
-    "part_label": 18, "part_text": 16, "part_index": 12, "axis": 12,   # 12 = the figure-label floor
+    "part_label": 20, "part_text": 18, "part_index": 16, "axis": 14,
     "statement": 40, "statement_min": 30, "statement_sub": 18,
 }
+
+# Annotations may be quieter than the body but never tiny: text shrunk until it fits is
+# itself a sign of a generated deck. validate_deck.py warns below these (pt).
+SMALL_PRINT_MIN = {"source": 14, "eyebrow": 14, "chart_label": 14, "axis": 14, "part_index": 14,
+                   "caption": 14, "caption_note": 14, "tile_label": 14, "tile_delta": 14,
+                   "page_number": 12}
 
 # --- shape tokens -----------------------------------------------------------
 # One spacing unit, one corner radius, one line weight — for the whole deck.
@@ -101,7 +107,7 @@ def _shape_defaults(theme, meta=None):
             sh[k] = v
     theme["shape"] = sh
     _SEG_WIDTH[0] = float(sh["line"])
-    for k in ("surface", "surface_hi", "border", "invert_bg", "invert_ink",
+    for k in ("surface", "surface_hi", "border", "rule", "invert_bg", "invert_ink",
               "invert_muted"):
         theme["color"].setdefault(k, "auto")
     return theme
@@ -134,6 +140,7 @@ TONE_DARK = {
     "border": 0.320,
     "invert": 0.955,
 }
+RULE_LIGHT, RULE_DARK = "A6A6A6", "5F6368"
 # Series ramp for a `tonal` chart: absolute lightness steps, >= 0.13 apart, so
 # the bars stay distinguishable in projection and in greyscale.
 SERIES_TONES = (None, 0.58, 0.72, 0.85)     # None = the accent's own lightness
@@ -198,6 +205,7 @@ def _inverted(theme):
     tones = TONE_LIGHT if dark_deck else TONE_DARK
     for key in ("surface", "surface_hi", "border"):
         c[key] = _tone(src["accent"], tones[key])
+    c["rule"] = RULE_LIGHT if dark_deck else RULE_DARK
     t["color"] = c
     return t
 
@@ -217,6 +225,9 @@ def _resolve_colors(theme):
     for key in ("surface", "surface_hi", "border"):
         if str(c.get(key, "auto")).lower() in ("", "auto", "none"):
             c[key] = _tone(c["accent"], tones[key])
+    # Ruled lines are neutral: the accent is for the one thing a slide points at.
+    if str(c.get("rule", "auto")).lower() in ("", "auto", "none"):
+        c["rule"] = RULE_DARK if theme["mode"] == "dark" else RULE_LIGHT
     if str(c.get("invert_bg", "auto")).lower() in ("", "auto", "none"):
         c["invert_bg"] = _tone(c["accent"], tones["invert"])
     if str(c.get("invert_ink", "auto")).lower() in ("", "auto", "none"):
@@ -268,8 +279,7 @@ def make_grid(theme):
         "titleH": over.get("titleH", 1.04),
         "gap": 0.22,
         "footY": 7.04,
-        "ruleLen": 1.05,
-        "ruleH": 0.045,
+        "quoteBarW": 0.03,
     }
     g["contentW"] = g["pageW"] - 2 * g["marginX"]
     g["titleBottom"] = g["top"] + g["titleH"]
@@ -277,26 +287,22 @@ def make_grid(theme):
     # theme asks for one, sits in that gap).
     g["bodyTop"] = g["titleBottom"] + g["gap"]
     g["bodyH"] = g["footY"] - g["bodyTop"] - 0.1
-    # The four large-type pages are four different COMPOSITIONS of the same three
-    # elements (a block of type, a short rule, a line of gloss), not one layout
-    # with four names. Each is fixed here, once, so the pages never drift:
-    #   title      rule ABOVE the title, block in the upper-middle of the page
-    #   section    ghost number / rule / title — the number is the figure
-    #   statement  sentence / rule / gloss, baseline just below the page's middle
-    #   quote      no rule: an indented block beside a vertical bar
+    # The large-type pages, each fixed here once so they never drift. The only line they
+    # carry is a thin grey rule across the whole text width, the way a printed report
+    # separates a heading from what follows:
+    #   title      title / rule / subtitle, with name, affiliation, date near the foot
+    #   section    "1. Title" on one line / rule
+    #   statement  sentence / gloss, no rule
+    #   quote      an indented block beside a thin grey bar
     g["ruleY"] = {
         "content": g["titleBottom"] + 0.12,
-        "title": 2.62,
-        "section": 3.02,
-        "statement": 4.27,
+        "title": 3.42,
+        "section": 3.72,
     }
-    # The title region holds two lines at title_slide size with CJK line height;
-    # it is MIDDLE-anchored, so a one-line title floats between rule and
-    # subtitle and a two-line title fills the region — and the subtitle starts a
-    # fixed gap below the region either way, so they can never touch.
-    g["titleSlide"] = {"title": (2.76, 1.56), "sub": (4.56, 0.80), "presenter": (5.50, 1.20)}
-    g["sectionSlide"] = {"number": (1.30, 1.60), "title": (3.16, 1.50)}
-    g["statementSlide"] = {"text": (1.95, 2.20), "sub": (4.42, 0.90),
+    # The title holds two lines and is BOTTOM-anchored onto the rule.
+    g["titleSlide"] = {"title": (1.66, 1.60), "sub": (3.62, 0.80), "presenter": (5.60, 1.20)}
+    g["sectionSlide"] = {"number": (1.30, 0.60), "title": (2.06, 1.50)}
+    g["statementSlide"] = {"text": (1.95, 2.20), "sub": (4.35, 0.90),
                            "widthFrac": 0.84}
     g["quoteSlide"] = {"top": 2.30, "h": 2.60, "indent": 0.55}
     return g
@@ -391,13 +397,13 @@ def _set_run_font(run, name=None, size=None, bold=None, color=None):
             el.set("typeface", name)
 
 
-def _bullet_para(p, marker, level, font_name, space_after=9):
+def _bullet_para(p, marker, level, font_name, space_after=9, hang=0.24):
     """Give a paragraph a real hanging-indent bullet (no glyph flush, no tofu)."""
     p.level = level
     p.space_after = Pt(space_after)
     pPr = p._p.get_or_add_pPr()
-    pPr.set("marL", str(int(Inches(0.30 + 0.22 * level))))
-    pPr.set("indent", str(-int(Inches(0.22))))
+    pPr.set("marL", str(int(Inches(hang + 0.24 * level))))
+    pPr.set("indent", str(-int(Inches(hang))))
     for tag in ("a:buNone", "a:buChar", "a:buAutoNum", "a:buFont"):
         for el in pPr.findall(qn(tag)):
             pPr.remove(el)
@@ -558,6 +564,8 @@ def _prep_ph_tf(ph, anchor=MSO_ANCHOR.TOP, clear=True):
     tf.word_wrap = True
     tf.vertical_anchor = anchor
     tf.auto_size = MSO_AUTO_SIZE.NONE
+    # The stock inset (0.1in) would set body text off the title's left edge.
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     return tf
 
 
@@ -586,21 +594,21 @@ def setup_layouts(prs, theme, g):
         _place(qt, g["marginX"] + q["indent"], q["top"], g["contentW"] - q["indent"], q["h"])
         qt.text_frame.vertical_anchor = MSO_ANCHOR.TOP
 
-    # Title Slide: rule above, title block, subtitle below it.
+    # Title Slide: title block on the rule, subtitle below it.
     ts, tsb = _phs_by_role(prs.slide_layouts[TITLE_LAYOUT])
     tt = g["titleSlide"]
     _place(ts, g["marginX"], tt["title"][0], g["contentW"], tt["title"][1])
-    ts.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    ts.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
     if tsb:
         _place(tsb[0], g["marginX"], tt["sub"][0], g["contentW"], tt["sub"][1])
         tsb[0].text_frame.vertical_anchor = MSO_ANCHOR.TOP
 
-    # Section Header: the number is the page's figure — large, muted,
-    # bottom-anchored onto the rule; the section title sits below the rule.
+    # Section Header: "1. Title" bottom-anchored onto the rule. The number is part of
+    # that line, so the layout's body placeholder is not used by the builder.
     sc, scb = _phs_by_role(prs.slide_layouts[SECTION_LAYOUT])
     ss = g["sectionSlide"]
     _place(sc, g["marginX"], ss["title"][0], g["contentW"], ss["title"][1])
-    sc.text_frame.vertical_anchor = MSO_ANCHOR.TOP
+    sc.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
     if scb:
         _place(scb[0], g["marginX"], ss["number"][0], g["contentW"], ss["number"][1])
         scb[0].text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
@@ -656,11 +664,11 @@ def setup_layouts(prs, theme, g):
     ipic = _picture_ph(im)
     _place(it, g["marginX"], g["top"], g["contentW"], g["titleH"])
     it.text_frame.vertical_anchor = MSO_ANCHOR.BOTTOM
-    cap_top = g["footY"] - 1.0
+    cap_top = g["footY"] - 1.3
     if ipic is not None:
         _place(ipic, g["marginX"], g["bodyTop"], g["contentW"], cap_top - g["bodyTop"] - 0.16)
     if itb:
-        _place(itb[0], g["marginX"], cap_top, g["contentW"], 0.9)
+        _place(itb[0], g["marginX"], cap_top, g["contentW"], 1.2)
         itb[0].text_frame.vertical_anchor = MSO_ANCHOR.TOP
 
 
@@ -760,7 +768,9 @@ def _apply_footer(prs, theme, slides, skip_types=()):
             continue
         tf = ph.text_frame
         tf.clear()
-        tf.paragraphs[0].add_run().text = text
+        run = tf.paragraphs[0].add_run()
+        run.text = text
+        _ink_furniture(run._r.get_or_add_rPr(), theme)
 
 
 def _fit_title_size(text, theme, g, width=None, hi=None, lo=None):
@@ -784,7 +794,7 @@ def _set_bg(slide, theme):
 
 def _rule_wanted(theme, family):
     """`rule` in the theme: false = never; true / "turns" = only on the pages
-    that mark a turn (title, section, statement); "all" = also under every
+    that open a part (title, section); "all" = also under every
     content title. A mark on every page is wallpaper, not punctuation — which is
     why the default stops at the turns."""
     rule = theme.get("rule", True)
@@ -796,14 +806,24 @@ def _rule_wanted(theme, family):
 
 
 def _hairline(slide, theme, g, y, family="turn"):
+    """A thin neutral rule across the text width. Not a short colored dash: that mark is
+    the most recognisable signature of a generated deck."""
     if not _rule_wanted(theme, family):
         return
-    shp = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(g["marginX"]), Inches(y),
-                                 Inches(g["ruleLen"]), Inches(g["ruleH"]))
-    shp.fill.solid()
-    shp.fill.fore_color.rgb = RGBColor.from_string(theme["color"]["accent"])
-    shp.line.fill.background()
-    shp.shadow.inherit = False
+    ln = _seg(slide, g["marginX"], y, g["marginX"] + g["contentW"], y,
+              theme["color"]["rule"], 0.75, descr="rule")
+    ln.name = ANNOT_PREFIX + "rule"
+
+
+def _section_label(number, title):
+    """"1. Title": the number at the size of the words it numbers, no zero padding."""
+    title = str(title or "").strip()
+    if number is None or not str(number).strip():
+        return title
+    n = str(number).strip().rstrip(".．、)")
+    if n.isdigit():
+        n = str(int(n))
+    return ("%s. %s" % (n, title)).strip()
 
 
 def _title(slide, theme, g, text, idx):
@@ -877,7 +897,7 @@ def _bullets_height(items, theme, width, heading=None, lead=None):
         h += _est_lines(heading, sz["body"], width) * (sz["body"] * 1.32 / 72) + 8 / 72
     for it in _normalize_bullets(items):
         size = sz["body"] if it["level"] == 0 else sz["body_sub"]
-        avail = width - (0.30 + 0.22 * it["level"])
+        avail = width - (0.24 + 0.24 * it["level"])
         h += _est_lines(it["text"], size, avail) * (size * 1.34 / 72) + 9 / 72
     return h
 
@@ -972,6 +992,18 @@ def _page_number(slide, theme, g, n):
         return
     for t in ph._element.iter(qn("a:t")):
         t.text = str(n)             # the field's cached value; viewers recompute
+    for rpr in ph._element.iter(qn("a:rPr")):
+        _ink_furniture(rpr, theme)
+
+
+def _ink_furniture(rpr, theme):
+    """State the color on the run too: some viewers skip the list style and fall back to
+    the stock master's pale tint, which makes small text faint as well."""
+    for old in rpr.findall(qn("a:solidFill")):
+        rpr.remove(old)
+    fill = rpr.makeelement(qn("a:solidFill"), {})
+    fill.append(fill.makeelement(qn("a:srgbClr"), {"val": theme["color"]["muted"]}))
+    rpr.insert(0, fill)
 
 
 def _eyebrow(slide, theme, g, text):
@@ -993,31 +1025,31 @@ CONTENT_FAMILY = ("bullets", "two_col", "big_number", "image", "table", "chart",
 
 def _apply_eyebrows(prs, theme, g, slides):
     """After the deck is built: label every content page with the section it
-    belongs to. Pages before the first `section` get no label."""
-    if not theme.get("eyebrow", True):
+    belongs to. Pages before the first `section` get no label. Off unless
+    `meta.eyebrow: true`: a label on every page is worth it only in a long deck."""
+    if not theme.get("eyebrow", False):
         return
     current = None
     for slide, s in zip(_built_slides(prs, slides), slides):
         t = (s or {}).get("type", "bullets")
         if t == "section":
-            num, ttl = s.get("number"), (s.get("title") or "").strip()
-            current = ("%s  %s" % (num, ttl)).strip() if num is not None else ttl
+            current = _section_label(s.get("number"), s.get("title"))
         elif t in CONTENT_FAMILY and current:
             _eyebrow(slide, theme, g, current)
 
 
 def _fill_col(tf, theme, col):
-    """Write a column's heading (accent) + bullets into a placeholder text frame."""
+    """Write a column's heading (bold, marked ■) + bullets into a placeholder text frame."""
     items = _normalize_bullets(col.get("bullets"))
     first = True
     if col.get("heading"):
         p = tf.paragraphs[0]
-        _no_bullet(p)
-        p.space_after = Pt(8)
+        # The mark is a real bullet character, so the heading's text stays clean.
+        _bullet_para(p, "■", 0, theme["font"]["body"], space_after=8, hang=0.32)
         run = p.add_run()
         run.text = col["heading"]
         _set_run_font(run, name=theme["font"]["heading"], size=theme["size"]["body"],
-                      bold=True, color=theme["color"]["accent"])
+                      bold=True, color=theme["color"]["ink"])
         first = False
     for it in items:
         lvl = it["level"]
@@ -1132,7 +1164,7 @@ def _part_text(sp, theme, label, text, index=None, accent=False):
         run = p.add_run()
         run.text = str(index)
         _set_run_font(run, name=theme["font"]["heading"], size=theme["size"]["part_index"],
-                      bold=True, color=c["accent"])
+                      bold=True, color=c["muted"])
         first = False
     if label:
         p = tf.paragraphs[0] if first else tf.add_paragraph()
@@ -1218,6 +1250,27 @@ def _center_part(sp, theme, w, h, items):
     tf.margin_top = Inches(max(pad, (h - need) / 2.0 + pad))
 
 
+def _ruled_row(theme, s, items, cw, h):
+    """(theme, height, drop, tall) for a row of unboxed columns.
+
+    A row that only hugs its words leaves a strip under the title and an empty lower half.
+    So: the largest type the columns can carry, columns at least half the body region tall
+    (the dividers show that height), and the rest of the slack split so the row sits a
+    little below the title instead of hanging from it."""
+    base = theme["size"]
+    for up in (4, 2, 0):
+        th = dict(theme)
+        th["size"] = dict(base, part_label=base["part_label"] + up,
+                          part_text=base["part_text"] + min(up, 2))
+        need = _part_height(items, th, cw, 0.0, 99.0)
+        if need <= h * 0.55:
+            break
+    ch, tall = _fill_height(th, s, h, min(h, need))
+    if not tall:
+        ch = min(h, max(need, h * 0.5))
+    return th, ch, (h - ch) * 0.22, tall
+
+
 def _render_cards(slide, theme, g, s, i):
     """2-4 EQUIVALENT units, side by side. Equivalent is the condition: if the
     items are not the same kind of thing, they are a list, not cards."""
@@ -1229,22 +1282,26 @@ def _render_cards(slide, theme, g, s, i):
             return
     x, y, w, h = _region(slide, theme, g, i)
     n = len(items)
-    gap = _u(theme, 2)
+    gap = _u(theme, 4)
     cw = (w - gap * (n - 1)) / n
-    ch = _part_height(items, theme, cw, min(1.3, h), min(h, 3.0))
-    ch, tall = _fill_height(theme, s, h, ch)
-    # The row starts at the top of the body region, under the title, like any
-    # other body. Centering it left a hole above and below that read as waste.
+    theme, ch, drop, tall = _ruled_row(theme, s, items, cw, h)
+    y += drop
     emph = s.get("emphasis")
     c = theme["color"]
     for k, it in enumerate(items):
         hot = (emph is not None and int(emph) == k + 1)
-        sp = _part(slide, "card", x + k * (cw + gap), y, cw, ch, theme,
-                   fill=c["surface_hi"] if hot else c["surface"],
-                   line=c["accent"] if hot else c["border"])
+        left = x + k * (cw + gap)
+        # Columns separated by lines, not boxes. The first column's text starts on the
+        # title's left edge, so the text needs no inset on that side.
+        sp = _part(slide, "card", left, y, cw, ch, theme)
+        sp.text_frame.margin_left = 0
         _part_text(sp, theme, it["label"], it["text"], accent=hot)
         if tall:
             _center_part(sp, theme, cw, ch, items)
+            sp.text_frame.margin_left = 0
+        if k:
+            _seg(slide, left - gap / 2, y + _u(theme, 2), left - gap / 2, y + ch,
+                 c["rule"], 0.75, descr="rule")
 
 
 def _render_steps(slide, theme, g, s, i):
@@ -1261,16 +1318,18 @@ def _render_steps(slide, theme, g, s, i):
     arrow_w, arrow_gap = _u(theme, 3), _u(theme, 1)
     span = arrow_w + arrow_gap * 2
     cw = (w - span * (n - 1)) / n
-    ch = _part_height(items, theme, cw, min(1.3, h), min(h, 2.6))
-    ch, tall = _fill_height(theme, s, h, ch)
+    theme, ch, drop, tall = _ruled_row(theme, s, items, cw, h)
+    y += drop
     c = theme["color"]
     for k, it in enumerate(items):
         left = x + k * (cw + span)
-        sp = _part(slide, "step", left, y, cw, ch, theme,
-                   fill=c["surface"], line=c["border"])
-        _part_text(sp, theme, it["label"], it["text"], index="%02d" % (k + 1))
+        sp = _part(slide, "step", left, y, cw, ch, theme)
+        sp.text_frame.margin_left = 0
+        _part_text(sp, theme, it["label"], it["text"], index="%d" % (k + 1))
         if tall:
             _center_part(sp, theme, cw, ch, items)
+            sp.text_frame.margin_left = 0
+        _seg(slide, left, y, left + cw, y, c["rule"], 0.75, descr="rule")
         if k < n - 1:
             # A small triangle, not Office's block arrow: the mark has to say
             # "then" without becoming the loudest thing on the slide.
@@ -1278,7 +1337,7 @@ def _render_steps(slide, theme, g, s, i):
             ar = slide.shapes.add_shape(
                 MSO_SHAPE.ISOSCELES_TRIANGLE,
                 Inches(left + cw + arrow_gap + (arrow_w - tip) / 2),
-                Inches(y + ch / 2 - tip / 2), Inches(tip), Inches(tip))
+                Inches(y - tip / 2), Inches(tip), Inches(tip))
             ar.rotation = 90
             ar.name = "part/arrow"
             ar.fill.solid()
@@ -1309,15 +1368,20 @@ def _render_lead(slide, theme, g, s, i):
     gap = _u(theme, 2)
     lw = (w - gap) * 0.46
     rw = (w - gap) * 0.54
-    sp = _part(slide, "lead", x, y, lw, h, theme,
-               fill=c["surface_hi"], line=c["accent"])
-    _part_text(sp, theme, lead[0]["label"], lead[0]["text"], accent=True)
+    big = dict(theme, size=dict(theme["size"], part_label=theme["size"]["part_label"] + 6,
+                                part_text=theme["size"]["part_text"] + 2))
+    sp = _part(slide, "lead", x, y, lw, h, theme)
+    sp.text_frame.margin_left = 0
+    _part_text(sp, big, lead[0]["label"], lead[0]["text"], accent=True)
+    _seg(slide, x + lw + gap / 2, y, x + lw + gap / 2, y + h, c["rule"], 0.75, descr="rule")
     n = len(rest)
     rh = (h - gap * (n - 1)) / n
     for k, it in enumerate(rest):
-        sp = _part(slide, "rest", x + lw + gap, y + k * (rh + gap), rw, rh, theme,
-                   fill=c["surface"], line=c["border"])
+        sp = _part(slide, "rest", x + lw + gap, y + k * (rh + gap), rw, rh, theme)
         _part_text(sp, theme, it["label"], it["text"])
+        if k:
+            _seg(slide, x + lw + gap + _u(theme, 2), y + k * (rh + gap) - gap / 2, x + w,
+                 y + k * (rh + gap) - gap / 2, c["rule"], 0.75, descr="rule")
 
 
 def _render_matrix(slide, theme, g, s, i):
@@ -1334,7 +1398,7 @@ def _render_matrix(slide, theme, g, s, i):
     c = theme["color"]
     xa = s.get("x_axis") or []
     ya = s.get("y_axis") or []
-    gut = _u(theme, 14) if ya else 0.0     # left gutter: a real word has to fit
+    gut = _u(theme, 17) if ya else 0.0     # left gutter: a real word has to fit
     foot = _u(theme, 4) if xa else 0.0     # bottom strip for the x-axis labels
     x0, y0 = x + gut, y
     w0, h0 = w - gut, h - foot
@@ -1345,10 +1409,11 @@ def _render_matrix(slide, theme, g, s, i):
         col, row = k % 2, k // 2
         hot = (emph is not None and int(emph) == k + 1)
         sp = _part(slide, "quadrant", x0 + col * (cw + gap), y0 + row * (ch + gap),
-                   cw, ch, theme,
-                   fill=c["surface_hi"] if hot else c["surface"],
-                   line=c["accent"] if hot else c["border"])
+                   cw, ch, theme)
         _part_text(sp, theme, it["label"], it["text"], accent=hot)
+    # Two axes crossing, the way a 2x2 is drawn by hand; no boxes.
+    _seg(slide, x0 + w0 / 2, y0, x0 + w0 / 2, y0 + h0, c["rule"], 0.75, descr="rule")
+    _seg(slide, x0, y0 + h0 / 2, x0 + w0, y0 + h0 / 2, c["rule"], 0.75, descr="rule")
     sz = theme["size"]["axis"]
     if len(ya) >= 2:      # vertical axis: high at the top, low at the bottom
         for text, ty in ((ya[1], y0), (ya[0], y0 + h0 - _u(theme, 3))):
@@ -2751,6 +2816,7 @@ def _tiles(slide, theme, fig, x, y, w):
         on_accent = tone == "accent"
         sp = _part(slide, "tile", x + k * (tw + gap), y, tw, th, theme, fill=fill, line=line)
         tf = sp.text_frame
+        tf.margin_top = tf.margin_bottom = Inches(0.04)    # three lines have to fit
         tf.vertical_anchor = MSO_ANCHOR.MIDDLE
         p = tf.paragraphs[0]
         _no_bullet(p)
@@ -3305,6 +3371,7 @@ def _render_statement(slide, theme, g, s, i):
 # on blank slides). Both are inserted at the BODY PLACEHOLDER's geometry and
 # adopt its placeholder marker, so they stay master-governed.
 # ---------------------------------------------------------------------------
+ROW_H = 0.42            # table row height (in): 16pt text with air above and below
 PLAIN_TABLE_STYLE = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"   # "No Style, No Grid"
 _LN_ORDER = ("a:lnL", "a:lnR", "a:lnT", "a:lnB", "a:lnTlToBr", "a:lnBlToTr")
 
@@ -3360,7 +3427,7 @@ def _render_table(slide, theme, g, s, i):
         return
     ph = bodies[0]
     left, top, width = ph.left, ph.top, ph.width
-    height = min(ph.height, Inches(max(0.36 * nrows, 0.4)))
+    height = min(ph.height, Inches(max(ROW_H * nrows, 0.4)))
     if Emu(int(height)).inches > g["bodyH"] + 0.05:
         _warn("slide %d: table needs ~%.1f in but only %.1f in fits at readable sizes"
               " — split the table across slides" % (i, Emu(int(height)).inches, g["bodyH"]))
@@ -3388,11 +3455,13 @@ def _render_table(slide, theme, g, s, i):
     body_rows = ([header] if header else []) + rows
     for r, data in enumerate(body_rows):
         is_head = bool(header) and r == 0
-        tbl.rows[r].height = Emu(int(Inches(0.36)))
+        tbl.rows[r].height = Emu(int(Inches(ROW_H)))
         for c in range(ncols):
             cell = tbl.cell(r, c)
             cell.fill.background()
             cell.margin_left = cell.margin_right = Inches(0.08)
+            if c == 0:
+                cell.margin_left = 0        # first column on the title's left edge
             cell.margin_top = cell.margin_bottom = Inches(0.04)
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             tf = cell.text_frame
@@ -3405,8 +3474,8 @@ def _render_table(slide, theme, g, s, i):
                           size=sz["table_header"] if is_head else sz["table"],
                           bold=is_head,
                           color=theme["color"]["ink" if is_head else "ink"])
-            # header: accent rule under it; body rows: hairline separator
-            _cell_border(cell, "lnB", theme["color"]["accent" if is_head else "muted"],
+            # header: ink rule under it; body rows: hairline separator
+            _cell_border(cell, "lnB", theme["color"]["ink" if is_head else "rule"],
                          1.25 if is_head else 0.5)
 
 
@@ -3448,6 +3517,47 @@ def _series_colors(theme, style="focus"):
     if theme.get("mode") == "dark":       # greys that recede on a dark ground
         return [accent, "5B6472", "78818F", "97A0AD", "B6BDC8"]
     return [accent, "B6BDC8", "8A93A1", "5B6472", "343B45"]
+
+
+# A single-series bar with nothing highlighted: a mid grey, not the accent.
+NEUTRAL_BAR = {"light": "8C8C8C", "dark": "8A9099"}
+
+
+def _highlight(s, cats, series):
+    """`highlight:` on a chart -> (style, {category indexes}, {series indexes}, [unknown]).
+
+    A category or series name, a list of them, or {at: ..., style: fill | outline}."""
+    h = s.get("highlight")
+    if h is None or h == "":
+        return "fill", set(), set(), []
+    style = "fill"
+    if isinstance(h, dict):
+        style = str(h.get("style", "fill")).lower()
+        h = h.get("at")
+    names = [str(se.get("name", "")) for se in series]
+    hc, hs, bad = set(), set(), []
+    for v in (h if isinstance(h, list) else [h]):
+        v = str(v)
+        if v in cats:
+            hc.add(cats.index(v))
+        elif v in names:
+            hs.add(names.index(v))
+        else:
+            bad.append(v)
+    return style, hc, hs, bad
+
+
+def _mark(fmt, theme, base, on, style):
+    """One bar or slice: neutral, or the highlighted one (accent fill, or a heavy accent
+    outline round the neutral fill)."""
+    fmt.fill.solid()
+    fmt.fill.fore_color.rgb = RGBColor.from_string(
+        theme["color"]["accent"] if on and style != "outline" else base)
+    if on and style == "outline":
+        fmt.line.color.rgb = RGBColor.from_string(theme["color"]["accent"])
+        fmt.line.width = Pt(3)
+    else:
+        fmt.line.fill.background()
 
 
 def _render_chart(slide, theme, g, s, i):
@@ -3499,6 +3609,12 @@ def _render_chart(slide, theme, g, s, i):
         chart.legend.include_in_layout = False
 
     pal = _series_colors(theme, s.get("series_style", theme.get("series_style", "focus")))
+    style, hot_c, hot_s, unknown = _highlight(s, cats, series)
+    if unknown:
+        _warn("slide %d: chart highlight %s is not a category or a series"
+              % (i, ", ".join(repr(u) for u in unknown)))
+    quiet = NEUTRAL_BAR[theme.get("mode", "light")]
+    greys = _series_colors(dict(theme, series=None), "focus")[1:]
     plot = chart.plots[0]
     plot.gap_width = 60
     if kind in ("pie", "doughnut"):
@@ -3507,6 +3623,8 @@ def _render_chart(slide, theme, g, s, i):
         for idx, pt in enumerate(pts):
             pt.format.fill.solid()
             pt.format.fill.fore_color.rgb = RGBColor.from_string(pal[idx % len(pal)])
+            if hot_c:
+                _mark(pt.format, theme, greys[idx % len(greys)], idx in hot_c, style)
         chart.has_legend = True if legend is None else bool(legend)
         if chart.has_legend:
             chart.legend.position = XL_LEGEND_POSITION.RIGHT
@@ -3514,7 +3632,12 @@ def _render_chart(slide, theme, g, s, i):
     else:
         plot.vary_by_categories = False
         for idx, ser in enumerate(plot.series):
-            color = RGBColor.from_string(pal[idx % len(pal)])
+            base = pal[idx % len(pal)]
+            if hot_s:
+                base = theme["color"]["accent"] if idx in hot_s else greys[idx % len(greys)]
+            elif len(series) == 1 and kind in ("column", "bar") and not theme.get("series"):
+                base = quiet          # color appears only where something is pointed at
+            color = RGBColor.from_string(base)
             if kind in ("line",):
                 ser.format.line.color.rgb = color
                 ser.format.line.width = Pt(2.25)
@@ -3522,6 +3645,10 @@ def _render_chart(slide, theme, g, s, i):
                 ser.format.fill.solid()
                 ser.format.fill.fore_color.rgb = color
                 ser.format.line.fill.background()
+                if kind in ("column", "bar"):
+                    for k in sorted(hot_c):
+                        if not hot_s or idx in hot_s:
+                            _mark(ser.points[k].format, theme, base, True, style)
         try:                                   # quiet axes: no gridlines, hairline base
             va = chart.value_axis
             va.has_major_gridlines = bool(s.get("gridlines", False))
@@ -3610,7 +3737,7 @@ def render_default(prs, theme, g, slides, meta=None):
             _set_bg(slide, theme)
             _hairline(slide, theme, g, g["ruleY"]["title"])
             title_ph, bodies = _phs_by_role(slide)
-            _prep_ph_tf(title_ph, anchor=MSO_ANCHOR.MIDDLE)
+            _prep_ph_tf(title_ph, anchor=MSO_ANCHOR.BOTTOM)
             size, overflow = _fit_title_size(s.get("title", ""), theme, g,
                                              hi=theme["size"]["title_slide"],
                                              lo=theme["size"]["title_slide_min"])
@@ -3637,18 +3764,10 @@ def render_default(prs, theme, g, slides, meta=None):
             _set_bg(slide, th)
             _hairline(slide, th, g, g["ruleY"]["section"])
             title_ph, bodies = _phs_by_role(slide)
-            if s.get("number") is not None and bodies:
-                # The number is the figure of the page: large, in the muted
-                # slot (a fifth text color would break the four-slot rule, and
-                # a paler tone fails contrast), sitting on the rule. It says
-                # "second of four" — which is information.
-                _prep_ph_tf(bodies[0], anchor=MSO_ANCHOR.BOTTOM)
-                set_simple(bodies[0].text_frame, str(s["number"]), th, font="number",
-                           size=th["size"]["section_number"], bold=True, color="muted")
-            elif bodies:
-                _drop_placeholder(bodies[0])
-            _prep_ph_tf(title_ph, anchor=MSO_ANCHOR.TOP)
-            set_simple(title_ph.text_frame, s.get("title", ""), th, font="heading",
+            for b in bodies:
+                _drop_placeholder(b)
+            _prep_ph_tf(title_ph, anchor=MSO_ANCHOR.BOTTOM)
+            set_simple(title_ph.text_frame, _section_label(s.get("number"), s.get("title")), th, font="heading",
                        size=th["size"]["section"], bold=True, color="ink", line_spacing=1.1)
             continue
 
@@ -3671,7 +3790,7 @@ def render_default(prs, theme, g, slides, meta=None):
                     bar_h += (10 + sz["quote_attr"] * 1.2) / 72
                 bar_h = min(bar_h, q["h"])
                 _part(slide, "quote-bar", g["marginX"], q["top"] + 0.04,
-                      g["ruleH"], bar_h, theme, fill=theme["color"]["accent"])
+                      g["quoteBarW"], bar_h, theme, fill=theme["color"]["rule"])
                 tf = _prep_ph_tf(quote_ph, anchor=MSO_ANCHOR.TOP)
                 set_simple(tf, text, theme, font="heading",
                            size=sz["quote"], color="ink", line_spacing=1.25)
@@ -3722,7 +3841,6 @@ def render_default(prs, theme, g, slides, meta=None):
             th = _inverted(theme) if s.get("invert") else theme
             slide = prs.slides.add_slide(prs.slide_layouts[STATEMENT_LAYOUT])
             _set_bg(slide, th)
-            _hairline(slide, th, g, g["ruleY"]["statement"])
             _render_statement(slide, th, g, s, i)
             _page_number(slide, th, g, i)
             continue
@@ -3747,10 +3865,12 @@ def render_default(prs, theme, g, slides, meta=None):
             if bodies:
                 tf = _prep_ph_tf(bodies[0], anchor=MSO_ANCHOR.MIDDLE)
                 set_simple(tf, str(s.get("number", "")), theme, font="number",
-                           size=theme["size"]["big_number"], bold=True, color="accent")
+                           size=theme["size"]["big_number"], bold=True, color="accent",
+                           align=PP_ALIGN.CENTER)
                 if s.get("caption"):
-                    _trailing_para(tf, s["caption"], theme, "body",
-                                   theme["size"]["big_caption"], "muted")
+                    p = _trailing_para(tf, s["caption"], theme, "body",
+                                       theme["size"]["big_caption"], "ink")
+                    p.alignment = PP_ALIGN.CENTER
             _source(slide, theme, g, s.get("source"))
             _page_number(slide, theme, g, i)
             continue
@@ -4110,7 +4230,7 @@ def _render_table_template(slide, s, i, layout_name, roles=None, style_id=None):
         return
     total_w = ph.width
     frame = slide.shapes.add_table(nrows, ncols, ph.left, ph.top, total_w,
-                                   min(ph.height, Emu(int(Inches(max(0.36 * nrows, 0.4))))))
+                                   min(ph.height, Emu(int(Inches(max(ROW_H * nrows, 0.4))))))
     _adopt_placeholder(ph, frame)
     tbl = frame.table
     tbl.first_row = bool(header)

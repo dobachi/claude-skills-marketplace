@@ -51,7 +51,10 @@ def _canon(slide):
         # `image` is deliberately excluded: extraction rewrites the figure into
         # its own media directory, so the path cannot match by construction.
         if s.get(key):
-            body.append("%s=%s" % (key, s[key]))
+            v = str(s[key])
+            if key == "number" and t == "section" and v.isdigit():
+                v = str(int(v))     # "02" is drawn as "2." on purpose
+            body.append("%s=%s" % (key, v))
     # composed archetypes: every item's role and position is part of the content
     if s.get("invert"):
         body.append("invert=1")

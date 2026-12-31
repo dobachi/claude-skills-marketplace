@@ -7,14 +7,15 @@
 # theme default. Keep it quiet: one accent, white bg, action titles.
 meta:
   aspect: "16:9"            # or "4:3"
-  bg: "FFFFFF"              # FAFAFA for a softer paper white
-  ink: "1A1A1A"
-  accent: "2F5DA8"          # a single restrained accent — hairline + emphasis only
-  rule: true                # short accent rule on the turn pages only (title/section/statement); "all" adds it under content titles
-  eyebrow: true             # running section label above content titles
+  # Colors come from the theme (--theme themes/slate-dark.json, mono, navy ...). Set these only to override it.
+  # bg: "FFFFFF"              # FAFAFA for a softer paper white
+  # ink: "222222"
+  # accent: "2F5DA8"          # a single restrained accent — for the one thing a slide points at
+  rule: true                # thin grey rule across the text width on title/section; "all" adds it under content titles; false drops it
+  # eyebrow: true           # running section label above content titles; worth it only in a long deck
   footer: "© 2026 Example Corp."   # running footer, right-aligned beside the page number (real FOOTER placeholder)
-  font_heading: "Yu Gothic Medium"
-  font_body: "Yu Gothic"
+  # font_heading: "Yu Gothic Medium"
+  # font_body: "Yu Gothic"
 
 slides:
   - type: title
@@ -25,7 +26,7 @@ slides:
     date: "2026-09-13"                  # optional; meta.date
 
   - type: section
-    number: "01"
+    number: "1"
     title: "現状と課題"
 
   - type: bullets
@@ -84,7 +85,7 @@ slides:
     attribution: "Clayton Christensen"
 
   - type: section
-    number: "02"
+    number: "2"
     title: "次の一手"
 
   - type: bullets
@@ -114,4 +115,5 @@ slides:
     series:
       - name: "紹介経由"
         values: [38, 52, 71]
+    highlight: "Q3"           # the bar the title is about; add {at: "Q3", style: outline} for an outline
     source: "出典: 月次KPIレポート 2026-05"
