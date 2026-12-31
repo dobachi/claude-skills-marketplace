@@ -19,18 +19,19 @@
     "table_ink": "7FE6F2"
   },
   "font": {
-    "heading": "BIZ UDGothic",
-    "body": "BIZ UDGothic",
-    "number": "BIZ UDGothic"
+    "heading": "Yu Gothic Medium",
+    "body": "Yu Gothic",
+    "number": "Yu Gothic Medium"
   },
   "rule": true,
   "pageNumbers": true,
   "grid": {
     "marginX": 0.92,
-    "top": 0.64,
+    "top": 0.62,
     "titleH": 1.04,
     "gap": 0.36,
-    "turnW": 9.3,
+    "titleW": 10.4,
+    "turnW": 9.4,
     "footY": 6.9
   },
   "size": {
@@ -47,10 +48,6 @@
     "cover": "cyber",
     "section": "cyber",
     "parts": "chamfer",
-    "table": "fill"
-  },
-  "bullets": [
-    ">",
-    "-"
-  ]
+    "table": "panel"
+  }
 }

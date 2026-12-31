@@ -400,12 +400,6 @@ def _set_run_font(run, name=None, size=None, bold=None, color=None):
             el.set("typeface", name)
 
 
-def _marker(theme, level):
-    """Bullet glyph for a level: a dash, then a dot, unless the theme sets `bullets`."""
-    first, second = theme.get("bullets") or ("–", "•")
-    return first if level == 0 else second
-
-
 def _bullet_para(p, marker, level, font_name, space_after=9, hang=0.24):
     """Give a paragraph a real hanging-indent bullet (no glyph flush, no tofu)."""
     p.level = level
@@ -584,11 +578,11 @@ def _prep_ph_tf(ph, anchor=MSO_ANCHOR.TOP, clear=True):
 # to page, and it can be edited or deleted in PowerPoint's Slide Master view.
 #   content / cover / section : frame  (double frame, double rule under titles)
 #                               ornate (game-menu frame: notched corners, diamonds, glow)
-#                               cyber  (a chip and its traces over a grid floor; content
-#                                       pages are a window with a title and a status bar)
+#                               cyber  (grid floor, glowing lines, circuit traces, brackets)
 #                               botanical (leafy sprigs growing in from the corners)
 #   parts : chamfer (cut-corner panel) | outline | plaque (notched panel) | soft (pale panel with a colored top edge)
-#   table : fill (header row in `table_fill`, or the decor color)
+#   table : fill (header row in `table_fill`, or the decor color) | panel (the same, and
+#           every row on an opaque ground, so a grid behind it does not read as rules)
 def _decor(theme, key):
     return (theme.get("decor") or {}).get(key)
 
@@ -769,51 +763,16 @@ def _decorate_layouts(prs, theme, g):
         _layout_shape(lo, "ellipse", cx - dm, cy - dm, 2 * dm, 2 * dm, fill=tone, alpha=0.18)
         _layout_shape(lo, "ellipse", cx - dm / 2, cy - dm / 2, dm, dm, fill=c["bg"], line=tone, pt=1.5)
 
-    def chip(lo, x, y, s):
-        """A processor seen from above, with traces running from its pins."""
-        pin, n = s * 0.10, 6
-        at = [s * (0.17 + 0.66 * q / (n - 1)) for q in range(n)]
-        # Traces first, so the pins and the package sit on top of them.
-        up = [[(x + at[q], y), (x + at[q], y - s * (0.20 + 0.07 * q)),
-               (x + at[q] - s * 0.10, y - s * (0.30 + 0.07 * q)),
-               (x - s * (0.95 - 0.13 * q), y - s * (0.30 + 0.07 * q))] for q in range(3)]
-        up += [[(x + at[q], y), (x + at[q], 0)] for q in (3, 4)]
-        side = [[(x + s, y + at[q]), (x + s * 1.18, y + at[q]), (x + s * 1.28, y + at[q] + s * 0.10),
-                 (W, y + at[q] + s * 0.10)] for q in range(n)]
-        down = [[(x + at[q], y + s), (x + at[q], y + s * (1.20 + 0.10 * (q % 3)))] for q in range(n)]
-        left = [[(x, y + at[q]), (x - s * (0.18 + 0.07 * (q % 2)), y + at[q])] for q in range(1, n)]
-        for k, runs in enumerate((up, side, down, left)):
-            lines(lo, "trace", runs, pale, 1.25)
-        for k, run in enumerate(up[:3] + down + left):
-            node(lo, run[-1][0], run[-1][1], c["accent"] if k in (1, 6) else d, 0.055 * s)
-        for q in at:
-            for bx, by, bw, bh in ((x + q - pin / 4, y - pin, pin / 2, pin), (x + q - pin / 4, y + s, pin / 2, pin),
-                                   (x - pin, y + q - pin / 4, pin, pin / 2), (x + s, y + q - pin / 4, pin, pin / 2)):
-                _layout_shape(lo, "rect", bx, by, bw, bh, fill=d)
-        _layout_shape(lo, "rect", x - 0.08, y - 0.08, s + 0.16, s + 0.16, fill=d, alpha=0.10)
-        _layout_shape(lo, "rect", x, y, s, s, fill=c["surface"], line=d, pt=1.75)
-        _layout_shape(lo, "ellipse", x + s * 0.07, y + s * 0.07, s * 0.07, s * 0.07, fill=c["accent"])
-        _layout_shape(lo, "rect", x + s * 0.22, y + s * 0.22, s * 0.56, s * 0.56, fill=c["surface_hi"], line=pale, pt=1)
-        for a in range(4):                     # the cores, one of them busy
-            for b in range(4):
-                _layout_shape(lo, "rect", x + s * (0.265 + 0.125 * a), y + s * (0.265 + 0.125 * b),
-                              s * 0.095, s * 0.095, fill=d if (a, b) in ((1, 1), (2, 1), (2, 2)) else pale)
-
-    def window(lo):
-        """An application window: title bar with a prompt and three buttons, status bar."""
-        x, y, w, h, bar = 0.30, 0.18, W - 0.60, H - 0.36, 0.34
-        foot = g["footY"] - 0.05
-        _layout_shape(lo, "rect", x, y, w, bar, fill=c["table_fill"])
-        _layout_shape(lo, "rect", x, foot, w, y + h - foot, fill=c["surface_hi"])
-        _layout_shape(lo, "rect", x, y, w, h, line=pale, pt=1.25)
-        my = y + bar / 2
-        lines(lo, "prompt", [((x + 0.17, my - 0.07), (x + 0.25, my), (x + 0.17, my + 0.07)),
-                             ((x + 0.29, my + 0.075), (x + 0.41, my + 0.075))], d, 1.75)
-        r0, e = x + w - 0.24, 0.055
-        lines(lo, "button", [((r0 - e, my - e), (r0 + e, my + e)), ((r0 - e, my + e), (r0 + e, my - e)),
-                             ((r0 - 0.36 - e, my - e), (r0 - 0.36 + e, my - e), (r0 - 0.36 + e, my + e),
-                              (r0 - 0.36 - e, my + e), (r0 - 0.36 - e, my - e)),
-                             ((r0 - 0.72 - e, my + e), (r0 - 0.72 + e, my + e))], c["muted"], 1.25)
+    def traces(lo, k):
+        """Circuit traces entering from the right edge, each ending in a node."""
+        runs = (((W, 0.40), (W - 1.5, 0.40), (W - 1.8, 0.70), (W - 2.9, 0.70)),
+                ((W, 0.62), (W - 1.1, 0.62), (W - 1.55, 1.07), (W - 2.2, 1.07)),
+                ((W, 0.84), (W - 0.7, 0.84), (W - 1.3, 1.44), (W - 3.5, 1.44)),
+                ((W - 2.3, 0), (W - 2.3, 0.18), (W - 2.52, 0.40), (W - 3.9, 0.40)))
+        runs = [[(W - (W - px) * k, py * k) for px, py in run] for run in runs]
+        lines(lo, "trace", runs, pale, 1.25)
+        for n, run in enumerate(runs):
+            node(lo, run[-1][0], run[-1][1], c["accent"] if n == 1 else d, 0.13 * max(k, 0.7))
 
     def cyber(lo, page):
         dim, turn = c["grid"], page in ("cover", "section")
@@ -839,20 +798,16 @@ def _decorate_layouts(prs, theme, g):
             step = 0.5
             lines(lo, "grid", [((n * step, 0), (n * step, H)) for n in range(1, int(W / step) + 1)]
                   + [((0, n * step), (W, n * step)) for n in range(1, int(H / step))], dim, 0.5)
-        if not turn:
-            window(lo)
-            if page == "content":
-                _layout_shape(lo, "rect", mx, g["titleBottom"] + 0.10, cw, 0.014, fill=d)
-            return
-        k = 1.0 if page == "cover" else 0.78
-        chip(lo, W - 2.45 * k, 1.42 * k, 1.75 * k)
+        traces(lo, 1.0 if page == "cover" else 0.8 if turn else 0.5)
         o, a = 0.22, 0.42                      # viewfinder brackets at the corners
         lines(lo, "bracket", [((o, o + a), (o, o), (o + a, o)),
                               ((o, H - o - a), (o, H - o), (o + a, H - o)),
                               ((W - o - a, H - o), (W - o, H - o), (W - o, H - o - a))], d, 2)
-        y = g["ruleY"]["title" if page == "cover" else "section"]
-        glow(lo, mx, y, cw * 0.70)
-        _layout_shape(lo, "rect", mx + cw * 0.70 + 0.10, y - 0.14, 0.15, 0.28, fill=d)   # cursor
+        if turn:
+            glow(lo, mx, g["ruleY"]["title" if page == "cover" else "section"], cw * 0.70)
+        elif page == "content":                # title rule that steps down at its end
+            y = g["titleBottom"] + 0.08
+            lines(lo, "rule", [((mx, y), (mx + cw - 1.5, y), (mx + cw - 1.4, y + 0.1), (mx + cw, y + 0.1))], d, 1.25)
 
     draw = {"frame": frame, "ornate": ornate, "botanical": botanical, "cyber": cyber}
     for n, key, page in ((CONTENT_LAYOUT, "content", "content"), (TWO_CONTENT_LAYOUT, "content", "content"),
@@ -1206,7 +1161,7 @@ def _fill_bullets(tf, theme, items, lead=None):
         lvl = it["level"]
         p = tf.paragraphs[0] if first else tf.add_paragraph()
         first = False
-        _bullet_para(p, _marker(theme, lvl), lvl, theme["font"]["body"])
+        _bullet_para(p, "–" if lvl == 0 else "•", lvl, theme["font"]["body"])
         run = p.add_run()
         run.text = it["text"]
         _set_run_font(run, name=theme["font"]["body"],
@@ -1382,7 +1337,7 @@ def _fill_col(tf, theme, col):
         lvl = it["level"]
         p = tf.paragraphs[0] if first else tf.add_paragraph()
         first = False
-        _bullet_para(p, _marker(theme, lvl), lvl, theme["font"]["body"])
+        _bullet_para(p, "–" if lvl == 0 else "•", lvl, theme["font"]["body"])
         run = p.add_run()
         run.text = it["text"]
         _set_run_font(run, name=theme["font"]["body"],
@@ -3774,7 +3729,13 @@ def _render_table(slide, theme, g, s, i):
         return
     ph = bodies[0]
     left, top, width = ph.left, ph.top, ph.width
-    height = min(ph.height, Inches(max(ROW_H * nrows, 0.4)))
+    panel = _decor(theme, "table") == "panel"
+    row_h = ROW_H
+    if panel:                      # taller rows while they fit, clear of the title rule
+        gap = min(0.14, max(0.0, g["bodyH"] - ROW_H * nrows))
+        top += Inches(gap)
+        row_h = max(ROW_H, min(0.58, (g["bodyH"] - gap) / nrows))
+    height = min(ph.height, Inches(max(row_h * nrows, 0.4)))
     if Emu(int(height)).inches > g["bodyH"] + 0.05:
         _warn("slide %d: table needs ~%.1f in but only %.1f in fits at readable sizes"
               " — split the table across slides" % (i, Emu(int(height)).inches, g["bodyH"]))
@@ -3802,17 +3763,20 @@ def _render_table(slide, theme, g, s, i):
     body_rows = ([header] if header else []) + rows
     for r, data in enumerate(body_rows):
         is_head = bool(header) and r == 0
-        tbl.rows[r].height = Emu(int(Inches(ROW_H)))
+        tbl.rows[r].height = Emu(int(Inches(row_h)))
         for c in range(ncols):
             cell = tbl.cell(r, c)
             cell.fill.background()
-            filled = is_head and _decor(theme, "table") == "fill"
+            filled = is_head and _decor(theme, "table") in ("fill", "panel")
+            if panel and not is_head:
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = RGBColor.from_string(theme["color"]["surface"])
             if filled:
                 cell.fill.solid()
                 cell.fill.fore_color.rgb = RGBColor.from_string(
                     theme["color"].get("table_fill", theme["color"]["decor"]))
-            cell.margin_left = cell.margin_right = Inches(0.08)
-            if c == 0 and _decor(theme, "table") != "fill":
+            cell.margin_left = cell.margin_right = Inches(0.18 if panel else 0.08)
+            if c == 0 and _decor(theme, "table") not in ("fill", "panel"):
                 cell.margin_left = 0        # first column on the title's left edge
             cell.margin_top = cell.margin_bottom = Inches(0.04)
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -3828,7 +3792,7 @@ def _render_table(slide, theme, g, s, i):
                           color=(theme["color"].get("table_ink", "FFFFFF") if filled
                                  else theme["color"]["ink"]))
             # header: ink rule under it; body rows: hairline separator
-            _cell_border(cell, "lnB", theme["color"]["ink" if is_head else "rule"],
+            _cell_border(cell, "lnB", theme["color"][("decor" if panel else "ink") if is_head else "rule"],
                          1.25 if is_head else 0.5)
 
 
@@ -4056,7 +4020,7 @@ def _turned(theme, s, i):
     if not s.get("invert"):
         return theme
     if _decor(theme, "content") in ("ornate", "cyber"):
-        _warn("slide %d: invert is ignored, this theme paints its own dark ground" % i)
+        _warn("slide %d: invert is ignored, this theme paints its own ground" % i)
         return theme
     return _inverted(theme)
 

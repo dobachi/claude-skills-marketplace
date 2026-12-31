@@ -103,19 +103,18 @@ behind thin Japanese strokes.
 
 ### Decoration (`decor`, theme JSON only)
 
-Off in the plain presets. `botanical`, `cyber`, `fantasy` and `classic-frame` set it; copy one to make your own.
+Off in the plain presets. `botanical`, `cyber`, `cyber-light`, `fantasy` and `classic-frame` set it; copy one to make your own.
 
 | Key | Values |
 |---|---|
-| `content`, `cover`, `section` | `frame` (double frame, double rule under titles), `ornate` (notched gold frame, jewels, glow; cover and dividers centered), `botanical` (leafy sprigs growing in from the corners), `cyber` (a processor and its traces over a grid floor; content pages as a window with title and status bars) |
+| `content`, `cover`, `section` | `frame` (double frame, double rule under titles), `ornate` (notched gold frame, jewels, glow; cover and dividers centered), `botanical` (leafy sprigs growing in from the corners), `cyber` (grid, glowing lines, circuit traces, corner brackets) |
 | `parts` | `outline`, `chamfer` (cut-corner panel), `plaque` (notched panel), `soft` (pale panel with a colored top edge): `cards` and `steps` |
-| `table` | `fill` (header row in `table_fill`) |
+| `table` | `fill` (header row in `table_fill`), `panel` (also an opaque ground and taller rows, for a theme with a grid behind) |
 
 Colors: `decor` and `decor2` paint the ornament, `glow` the middle of an `ornate` or `cyber` ground, `grid` the lines of a `cyber` one, `head_ink`
 the column and card headings, `table_fill` / `table_ink` the table header. `accent` stays the
 highlight. The ornament is drawn on the layouts, behind the placeholders. `invert:` is ignored with
-`ornate` and `cyber`, which are already dark grounds. `bullets: [">", "-"]` changes the
-bullet glyphs of the two levels. `titleW` (content titles) and `turnW` (cover and
+`ornate` and `cyber`, which paint their own ground. `titleW` (content titles) and `turnW` (cover and
 dividers) in `grid` narrow the title, in inches, so a long one stops short of a corner ornament.
 Default mode only.
 

@@ -1,0 +1,53 @@
+{
+  "name": "cyber-light",
+  "aspect": "16:9",
+  "color": {
+    "bg": "FFFFFF",
+    "glow": "EEF6F9",
+    "grid": "E3EDF1",
+    "ink": "13242C",
+    "muted": "44575F",
+    "accent": "D11F74",
+    "decor": "0A8AA3",
+    "decor2": "9CC9D4",
+    "head_ink": "086C81",
+    "surface": "F5FAFC",
+    "surface_hi": "E4F0F4",
+    "border": "9CC9D4",
+    "rule": "A9C6CF",
+    "table_fill": "D3E8EE",
+    "table_ink": "0A4A59"
+  },
+  "font": {
+    "heading": "Yu Gothic Medium",
+    "body": "Yu Gothic",
+    "number": "Yu Gothic Medium"
+  },
+  "rule": true,
+  "pageNumbers": true,
+  "grid": {
+    "marginX": 0.92,
+    "top": 0.62,
+    "titleH": 1.04,
+    "gap": 0.36,
+    "titleW": 10.4,
+    "turnW": 9.4,
+    "footY": 6.9
+  },
+  "size": {
+    "title_max": 30,
+    "title_min": 28
+  },
+  "shape": {
+    "unit": 0.0833,
+    "radius": 0,
+    "line": 0.75
+  },
+  "decor": {
+    "content": "cyber",
+    "cover": "cyber",
+    "section": "cyber",
+    "parts": "chamfer",
+    "table": "panel"
+  }
+}

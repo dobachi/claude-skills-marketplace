@@ -420,14 +420,15 @@ change with the look.
 | `warm` | Approachable | Cream paper, terracotta highlight, heavier line |
 | `slate-dark` | Screen-first, dark rooms | Charcoal ground, amber highlight; every derived tone flips with it |
 
-Four more are **deliberately decorated**, for a kickoff, a recruiting talk, a ceremony, or an
+Five more are **deliberately decorated**, for a kickoff, a recruiting talk, a ceremony, or an
 audience that expects a designed template. Use them only when the user asks for something
 showier; the plain presets stay the default.
 
 | Preset | Taste | What it draws |
 |---|---|---|
 | `botanical` | Clean, natural | White paper with leafy sprigs in soft greens growing in from the corners; pale panels with a green top edge |
-| `cyber` | Cyber, dark | Near-black ground; a processor with its traces and a grid floor on the cover, content pages as an application window with title and status bars, fixed-width type, `>` bullets, magenta highlight |
+| `cyber` | Cyber, dark | Near-black ground with a grid, a grid floor on the cover, glowing cyan lines, circuit traces, corner brackets, cut-corner panels, magenta highlight |
+| `cyber-light` | Cyber, light | The same grid, traces and brackets on white, in deep cyan with a magenta highlight; the one to print or show in a bright room |
 | `fantasy` | Western role-playing game | Near-black ground with a glow, gold notched frame and jewels, centered cover, notched panels, Mincho |
 | `classic-frame` | Formal, traditional | Mincho, a double frame round the page, a double rule under titles, deep green |
 
