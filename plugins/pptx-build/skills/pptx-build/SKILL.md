@@ -420,6 +420,20 @@ change with the look.
 | `warm` | Approachable | Cream paper, terracotta highlight, heavier line |
 | `slate-dark` | Screen-first, dark rooms | Charcoal ground, amber highlight; every derived tone flips with it |
 
+Three more are **deliberately decorated**, for a kickoff, a recruiting talk, a ceremony, or an
+audience that expects a designed template. Use them only when the user asks for something
+showier; the plain presets stay the default.
+
+| Preset | Taste | What it draws |
+|---|---|---|
+| `bold-band` | Strong corporate | Navy title band with an orange edge, filled cover and dividers, header strips on cards and tables |
+| `pop` | Bright, friendly | Teal, yellow and coral; circles on the cover, a colored stripe down the side, rounded tinted cards |
+| `classic-frame` | Formal, traditional | Mincho, a double frame round the page, a double rule under titles, deep green |
+
+Their ornament sits on the slide **layouts**, not on each slide, so it cannot drift between pages
+and can be edited or removed in PowerPoint's Slide Master view. `decor` in the theme JSON turns it
+on (see `spec-format.md`).
+
 **A dark preset is a whole-deck decision, not a slide effect.** Set a dark `bg`
 and the derivation flips: surfaces and borders become dark tints of the accent,
 and `invert: true` produces a *light* page, since the turn has to contrast with

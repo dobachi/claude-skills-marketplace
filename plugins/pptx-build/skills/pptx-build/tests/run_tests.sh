@@ -83,6 +83,17 @@ CASES=(
   "has:highlight 'Q4' is not one of|python3 $A/validate_deck.py $f/bad-highlight.yaml"
   "has:size.source is 9pt|python3 $A/validate_deck.py $f/bad-highlight.yaml"
 
+  # ---- 装飾の強いテーマ: 飾りはレイアウトに 1 回だけ置く。スライドごとには描かない ----
+  # 3 種とも生成・監査・往復が通る (0)。飾りのない既定では「飾りがない」と言い (1)、読めなければ止まる (2)。
+  "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/d0.pptx --theme $A/themes/bold-band.json && python3 $A/audit_pptx.py $TMP/d0.pptx --quiet && python3 roundtrip_check.py $f/archetype-deck.yaml $TMP/d0.pptx"
+  "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/e0.pptx --theme $A/themes/bold-band.json && python3 decor_check.py $TMP/e0.pptx"
+  "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/d1.pptx --theme $A/themes/pop.json && python3 $A/audit_pptx.py $TMP/d1.pptx --quiet && python3 roundtrip_check.py $f/archetype-deck.yaml $TMP/d1.pptx"
+  "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/e1.pptx --theme $A/themes/pop.json && python3 decor_check.py $TMP/e1.pptx"
+  "0|python3 $A/build_deck.py $f/archetype-deck.yaml -o $TMP/d2.pptx --theme $A/themes/classic-frame.json && python3 $A/audit_pptx.py $TMP/d2.pptx --quiet && python3 roundtrip_check.py $f/archetype-deck.yaml $TMP/d2.pptx"
+  "0|python3 $A/build_deck.py $A/deck.example.yaml -o $TMP/e2.pptx --theme $A/themes/classic-frame.json && python3 decor_check.py $TMP/e2.pptx"
+  "1|python3 decor_check.py $f/clean-deck.pptx"
+  "2|python3 decor_check.py $f/not-a-deck.txt"
+
   # ---- テンプレート流し込み: 出典・章の名前・章番号が名前つきプレースホルダに入るか ----
   # 置き場のあるテンプレートでは全部プレースホルダに入り、置き去りのテキストボックスが
   # 出ない (0)。置き場のないテンプレートでは、出典を黙って落とさず警告する (1)。

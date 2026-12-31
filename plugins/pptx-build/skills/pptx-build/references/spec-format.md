@@ -101,6 +101,22 @@ The derivation works in **HSL**, not by mixing with white: white-mixing drops
 saturation as it raises lightness, and the pale steps come out muddy — visibly so
 behind thin Japanese strokes.
 
+### Decoration (`decor`, theme JSON only)
+
+Off in the plain presets. `bold-band`, `pop` and `classic-frame` set it; copy one to make your own.
+
+| Key | Values |
+|---|---|
+| `content` | `band` (title on a full-width band), `side` (stripe down the left edge), `frame` |
+| `cover`, `section` | `fill` (page in the decor color, blocks at the right), `shapes` (circles), `frame` |
+| `parts` | `header` (label on a filled strip), `tint` (rounded, tinted), `outline`: `cards` and `steps` |
+| `table` | `fill` (header row in the decor color) |
+
+Colors: `decor` and `decor2` paint the ornament, `title_ink` the title on a band, `head_ink` the
+column headings. `accent` stays the highlight, so pick one that differs from `decor`. The ornament
+is drawn on the layouts, behind the placeholders. A title band leaves no room for `eyebrow`, and
+filled covers and dividers carry no footer. Default mode only.
+
 **The ground decides the direction.** A `bg` darker than mid-grey puts the deck in
 dark mode: surfaces and borders become dark tints of the accent, and an `invert:`
 page becomes *light* — the turn has to stand away from the ground it sits on.

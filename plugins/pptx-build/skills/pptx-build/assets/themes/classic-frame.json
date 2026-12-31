@@ -1,0 +1,45 @@
+{
+  "name": "classic-frame",
+  "aspect": "16:9",
+  "color": {
+    "bg": "FFFEFA",
+    "ink": "1E1E1E",
+    "muted": "504C44",
+    "accent": "9C2A2A",
+    "decor": "2F4F3E",
+    "head_ink": "2F4F3E",
+    "surface": "F4F6F1",
+    "surface_hi": "E9EEE6",
+    "border": "B9C6BC"
+  },
+  "font": {
+    "heading": "BIZ UDPMincho Medium",
+    "body": "BIZ UDPMincho",
+    "number": "BIZ UDPMincho Medium"
+  },
+  "rule": true,
+  "pageNumbers": true,
+  "grid": {
+    "marginX": 1.0,
+    "top": 0.62,
+    "titleH": 1.04,
+    "footY": 6.8,
+    "gap": 0.36
+  },
+  "size": {
+    "title_max": 30,
+    "title_min": 28
+  },
+  "shape": {
+    "unit": 0.0833,
+    "radius": 0,
+    "line": 0.75
+  },
+  "decor": {
+    "content": "frame",
+    "cover": "frame",
+    "section": "frame",
+    "parts": "outline",
+    "table": "fill"
+  }
+}

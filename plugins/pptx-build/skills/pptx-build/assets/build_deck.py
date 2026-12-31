@@ -277,8 +277,8 @@ def make_grid(theme):
         # shares one baseline across every slide, so a two-line title grows
         # UPWARD into the top margin and can never reach the hairline or body.
         "titleH": over.get("titleH", 1.04),
-        "gap": 0.22,
-        "footY": 7.04,
+        "gap": over.get("gap", 0.22),
+        "footY": over.get("footY", 7.04),
         "quoteBarW": 0.03,
     }
     g["contentW"] = g["pageW"] - 2 * g["marginX"]
@@ -569,6 +569,119 @@ def _prep_ph_tf(ph, anchor=MSO_ANCHOR.TOP, clear=True):
     return tf
 
 
+# --- decoration ---------------------------------------------------------------
+# A theme may ask for ornament (`decor` in the theme JSON). It is drawn ONCE, on the
+# slide LAYOUTS, behind their placeholders: never per slide, so it cannot drift from page
+# to page, and it can be edited or deleted in PowerPoint's Slide Master view.
+#   content : band (title on a full-width band) | side (stripe down the left edge) | frame
+#   cover   : fill (page in the decor color, blocks at the right) | shapes (circles) | frame
+#   section : the same three
+#   parts   : header (filled label strip) | tint (rounded, tinted) | outline
+#   table   : fill (header row in the decor color)
+def _decor(theme, key):
+    return (theme.get("decor") or {}).get(key)
+
+
+def _on_decor(theme):
+    """The theme for a page filled with the decor color: white type, pale rule."""
+    t, c = dict(theme), dict(theme["color"])
+    c.update(bg=c["decor"], ink="FFFFFF", muted=_tone(c["decor"], 0.90),
+             rule=_tone(c["decor"], 0.75))
+    t["color"] = c
+    return t
+
+
+def _layout_shape(layout, prst, x, y, w, h, fill=None, line=None, pt=0.75):
+    """One ornament on a layout, behind its placeholders. python-pptx's LayoutShapes has
+    no add_shape, so the element is written directly."""
+    from pptx.oxml import parse_xml
+    tree = layout.shapes._spTree
+    ids = [int(e.get("id")) for e in tree.iter(qn("p:cNvPr")) if e.get("id")]
+    color = lambda v: '<a:solidFill><a:srgbClr val="%s"/></a:solidFill>' % v
+    el = parse_xml(
+        '<p:sp xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        '<p:nvSpPr><p:cNvPr id="%d" name="decor/%s"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr>'
+        '<p:spPr><a:xfrm><a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/></a:xfrm>'
+        '<a:prstGeom prst="%s"><a:avLst/></a:prstGeom>%s%s</p:spPr>'
+        '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="ja-JP"/></a:p></p:txBody></p:sp>'
+        % (max(ids + [1]) + 1, prst, Inches(x), Inches(y), Inches(w), Inches(h), prst,
+           color(fill) if fill else "<a:noFill/>",
+           '<a:ln w="%d">%s</a:ln>' % (int(pt * 12700), color(line)) if line
+           else "<a:ln><a:noFill/></a:ln>"))
+    n = sum(1 for e in tree if e.tag == qn("p:sp")
+            and (e.nvSpPr.cNvPr.get("name") or "").startswith("decor/"))
+    tree.insert(2 + n, el)         # after the group properties, in drawing order
+
+
+def _decorate_layouts(prs, theme, g):
+    if not theme.get("decor"):
+        return
+    c, W, H = theme["color"], g["pageW"], g["pageH"]
+    d, d2, hi = c["decor"], c.get("decor2", c["decor"]), c["accent"]
+    lay = prs.slide_layouts
+
+    def frame(lo):
+        _layout_shape(lo, "rect", 0.20, 0.20, W - 0.40, H - 0.40, line=d, pt=2.25)
+        _layout_shape(lo, "rect", 0.29, 0.29, W - 0.58, H - 0.58, line=d, pt=0.75)
+
+    kind = _decor(theme, "content")
+    for n in (CONTENT_LAYOUT, TWO_CONTENT_LAYOUT, IMAGE_LAYOUT, STATEMENT_LAYOUT, QUOTE_LAYOUT):
+        lo, words = lay[n], n in (STATEMENT_LAYOUT, QUOTE_LAYOUT)
+        if kind == "band":
+            if words:              # no title to carry: the band becomes a stripe
+                _layout_shape(lo, "rect", 0, 0, 0.35, H, fill=d)
+            else:
+                bh = g["titleBottom"] + 0.10
+                _layout_shape(lo, "rect", 0, 0, W, bh, fill=d)
+                _layout_shape(lo, "rect", 0, bh, W, 0.07, fill=hi)
+        elif kind == "side":
+            _layout_shape(lo, "rect", 0, 0, 0.38, H, fill=d)
+            _layout_shape(lo, "rect", 0, 0, 0.38, 1.30, fill=d2)
+            _layout_shape(lo, "ellipse", W - 0.95, -0.55, 1.50, 1.50, fill=d2)
+        elif kind == "frame":
+            frame(lo)
+            if not words:
+                y = g["titleBottom"] + 0.08
+                _layout_shape(lo, "rect", g["marginX"], y, g["contentW"], 0.035, fill=d)
+                _layout_shape(lo, "rect", g["marginX"], y + 0.065, g["contentW"], 0.01, fill=d)
+
+    for key, n in (("cover", TITLE_LAYOUT), ("section", SECTION_LAYOUT)):
+        kind, lo, big = _decor(theme, key), lay[n], key == "cover"
+        if kind == "fill":
+            bw = 1.9 if big else 0.9
+            _layout_shape(lo, "rect", W - bw, 0, bw, H, fill=_tone(d, 0.36))
+            _layout_shape(lo, "rect", W - bw, H * 0.62, bw, H * 0.38, fill=hi)
+        elif kind == "shapes":
+            k = 1.0 if big else 0.7
+            _layout_shape(lo, "ellipse", W - 3.6 * k, -1.5 * k, 5.0 * k, 5.0 * k, fill=d2)
+            _layout_shape(lo, "ellipse", W - 2.3 * k, 2.5 * k, 3.4 * k, 3.4 * k, fill=hi)
+            if big:
+                _layout_shape(lo, "ellipse", W - 4.0, 5.2, 1.5, 1.5, fill=_tone(d, 0.45))
+        elif kind == "frame":
+            frame(lo)
+
+
+def _dress_part(slide, theme, x, y, w, h, strip=0.0):
+    """The ground of one card / step in a decorated theme, drawn under its text."""
+    kind, c = _decor(theme, "parts"), theme["color"]
+    if kind == "header":
+        _part(slide, "decor", x, y, w, h, theme, fill=c["surface"])
+        _part(slide, "decor", x, y, w, strip, theme, fill=c["decor"])
+    elif kind == "tint":
+        _part(slide, "decor", x, y, w, h, theme, fill=c["surface_hi"])
+    elif kind == "outline":
+        _part(slide, "decor", x, y, w, h, theme, line=c["decor"])
+
+
+def _strip_head(sp, theme, hot):
+    """First line of a part white on its header strip (accent strip when highlighted)."""
+    p = sp.text_frame.paragraphs[0]
+    p.space_after = Pt(16)
+    for run in p.runs:
+        run.font.color.rgb = RGBColor.from_string("FFFFFF")
+
+
 def setup_layouts(prs, theme, g):
     """Configure — ONCE, on the layouts — the geometry of every placeholder the
     default renderer writes into. Slides created from a layout INHERIT this, so
@@ -761,8 +874,12 @@ def _apply_footer(prs, theme, slides, skip_types=()):
     if not text:
         return
     for slide, s in zip(_built_slides(prs, slides), slides):
-        if (s or {}).get("type", "bullets") in skip_types:
+        t = (s or {}).get("type", "bullets")
+        if t in skip_types:
             continue
+        page = {"title": "cover", "section": "section"}.get(t)
+        if page and _decor(theme, page) in ("fill", "shapes"):
+            continue               # a page filled with the decor color carries no small print
         ph = _clone_furniture(slide, PP_PLACEHOLDER.FOOTER)
         if ph is None:
             continue
@@ -810,7 +927,8 @@ def _hairline(slide, theme, g, y, family="turn"):
     the most recognisable signature of a generated deck."""
     if not _rule_wanted(theme, family):
         return
-    ln = _seg(slide, g["marginX"], y, g["marginX"] + g["contentW"], y,
+    w = g["contentW"] * (0.62 if _decor(theme, "cover") in ("fill", "shapes") else 1.0)
+    ln = _seg(slide, g["marginX"], y, g["marginX"] + w, y,
               theme["color"]["rule"], 0.75, descr="rule")
     ln.name = ANNOT_PREFIX + "rule"
 
@@ -836,7 +954,8 @@ def _title(slide, theme, g, text, idx):
     ph = slide.shapes.title
     tf = ph.text_frame
     tf.word_wrap = True
-    tf.vertical_anchor = MSO_ANCHOR.BOTTOM
+    tf.vertical_anchor = (MSO_ANCHOR.MIDDLE if _decor(theme, "content") == "band"
+                          else MSO_ANCHOR.BOTTOM)
     tf.auto_size = MSO_AUTO_SIZE.NONE
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
     tf.clear()
@@ -847,7 +966,7 @@ def _title(slide, theme, g, text, idx):
     run = p.add_run()
     run.text = text
     _set_run_font(run, name=theme["font"]["heading"], size=size, bold=True,
-                  color=theme["color"]["ink"])
+                  color=theme["color"].get("title_ink", theme["color"]["ink"]))
     _hairline(slide, theme, g, g["ruleY"]["content"], family="content")
 
 
@@ -1029,6 +1148,9 @@ def _apply_eyebrows(prs, theme, g, slides):
     `meta.eyebrow: true`: a label on every page is worth it only in a long deck."""
     if not theme.get("eyebrow", False):
         return
+    if _decor(theme, "content") == "band":
+        _warn("eyebrow is not drawn on a theme with a title band")
+        return
     current = None
     for slide, s in zip(_built_slides(prs, slides), slides):
         t = (s or {}).get("type", "bullets")
@@ -1049,7 +1171,7 @@ def _fill_col(tf, theme, col):
         run = p.add_run()
         run.text = col["heading"]
         _set_run_font(run, name=theme["font"]["heading"], size=theme["size"]["body"],
-                      bold=True, color=theme["color"]["ink"])
+                      bold=True, color=theme["color"].get("head_ink", theme["color"]["ink"]))
         first = False
     for it in items:
         lvl = it["level"]
@@ -1262,7 +1384,7 @@ def _ruled_row(theme, s, items, cw, h):
         th = dict(theme)
         th["size"] = dict(base, part_label=base["part_label"] + up,
                           part_text=base["part_text"] + min(up, 2))
-        need = _part_height(items, th, cw, 0.0, 99.0)
+        need = _part_height(items, th, cw, 0.0, 99.0) + (0.25 if _decor(theme, "parts") else 0.0)
         if need <= h * 0.55:
             break
     ch, tall = _fill_height(th, s, h, min(h, need))
@@ -1293,6 +1415,18 @@ def _render_cards(slide, theme, g, s, i):
         left = x + k * (cw + gap)
         # Columns separated by lines, not boxes. The first column's text starts on the
         # title's left edge, so the text needs no inset on that side.
+        if _decor(theme, "parts"):
+            lines = max(_est_lines(q["label"], theme["size"]["part_label"], cw - _u(theme, 4))
+                        for q in items)
+            strip = _u(theme, 3) + lines * theme["size"]["part_label"] * 1.3 / 72
+            head = _decor(theme, "parts") == "header"
+            own = dict(theme, color=dict(c, decor=c["accent"])) if hot else theme
+            _dress_part(slide, own, left, y, cw, ch, strip)
+            sp = _part(slide, "card", left, y, cw, ch, theme)
+            _part_text(sp, theme, it["label"], it["text"], accent=hot)
+            if head and it["label"]:
+                _strip_head(sp, theme, hot)
+            continue
         sp = _part(slide, "card", left, y, cw, ch, theme)
         sp.text_frame.margin_left = 0
         _part_text(sp, theme, it["label"], it["text"], accent=hot)
@@ -1323,13 +1457,21 @@ def _render_steps(slide, theme, g, s, i):
     c = theme["color"]
     for k, it in enumerate(items):
         left = x + k * (cw + span)
+        dressed = _decor(theme, "parts")
+        strip = _u(theme, 3) + theme["size"]["part_index"] * 1.3 / 72
+        if dressed:
+            _dress_part(slide, theme, left, y, cw, ch, strip)
         sp = _part(slide, "step", left, y, cw, ch, theme)
-        sp.text_frame.margin_left = 0
         _part_text(sp, theme, it["label"], it["text"], index="%d" % (k + 1))
-        if tall:
-            _center_part(sp, theme, cw, ch, items)
+        if dressed:
+            if dressed == "header":
+                _strip_head(sp, theme, False)
+        else:
             sp.text_frame.margin_left = 0
-        _seg(slide, left, y, left + cw, y, c["rule"], 0.75, descr="rule")
+            if tall:
+                _center_part(sp, theme, cw, ch, items)
+                sp.text_frame.margin_left = 0
+            _seg(slide, left, y, left + cw, y, c["rule"], 0.75, descr="rule")
         if k < n - 1:
             # A small triangle, not Office's block arrow: the mark has to say
             # "then" without becoming the loudest thing on the slide.
@@ -1337,7 +1479,7 @@ def _render_steps(slide, theme, g, s, i):
             ar = slide.shapes.add_shape(
                 MSO_SHAPE.ISOSCELES_TRIANGLE,
                 Inches(left + cw + arrow_gap + (arrow_w - tip) / 2),
-                Inches(y - tip / 2), Inches(tip), Inches(tip))
+                Inches(y + (strip / 2 if dressed else 0) - tip / 2), Inches(tip), Inches(tip))
             ar.rotation = 90
             ar.name = "part/arrow"
             ar.fill.solid()
@@ -3459,8 +3601,12 @@ def _render_table(slide, theme, g, s, i):
         for c in range(ncols):
             cell = tbl.cell(r, c)
             cell.fill.background()
+            filled = is_head and _decor(theme, "table") == "fill"
+            if filled:
+                cell.fill.solid()
+                cell.fill.fore_color.rgb = RGBColor.from_string(theme["color"]["decor"])
             cell.margin_left = cell.margin_right = Inches(0.08)
-            if c == 0:
+            if c == 0 and _decor(theme, "table") != "fill":
                 cell.margin_left = 0        # first column on the title's left edge
             cell.margin_top = cell.margin_bottom = Inches(0.04)
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -3473,7 +3619,7 @@ def _render_table(slide, theme, g, s, i):
             _set_run_font(run, name=theme["font"]["heading" if is_head else "body"],
                           size=sz["table_header"] if is_head else sz["table"],
                           bold=is_head,
-                          color=theme["color"]["ink" if is_head else "ink"])
+                          color="FFFFFF" if filled else theme["color"]["ink"])
             # header: ink rule under it; body rows: hairline separator
             _cell_border(cell, "lnB", theme["color"]["ink" if is_head else "rule"],
                          1.25 if is_head else 0.5)
@@ -3728,12 +3874,16 @@ def render_default(prs, theme, g, slides, meta=None):
     that layout's real placeholders — no free textboxes floated onto blank pages.
     (Peripheral footnotes — source line, page number — remain small annotations.)"""
     setup_layouts(prs, theme, g)
+    _decorate_layouts(prs, theme, g)
     for i, s in enumerate(slides, start=1):
         _CUR_SLIDE[0] = "%d [%s]" % (i, s.get("id", "")) if s.get("id") else i
         t = s.get("type", "bullets")
 
         if t == "title":
             slide = prs.slides.add_slide(prs.slide_layouts[TITLE_LAYOUT])
+            deck_theme = theme
+            if _decor(theme, "cover") in ("fill", "shapes"):
+                theme = _on_decor(theme)
             _set_bg(slide, theme)
             _hairline(slide, theme, g, g["ruleY"]["title"])
             title_ph, bodies = _phs_by_role(slide)
@@ -3756,10 +3906,13 @@ def render_default(prs, theme, g, slides, meta=None):
             elif bodies:
                 _drop_placeholder(bodies[0])
             _render_presenter(pres_ph, theme, s, meta)
+            theme = deck_theme
             continue
 
         if t == "section":
             th = _inverted(theme) if s.get("invert") else theme
+            if _decor(theme, "section") in ("fill", "shapes"):
+                th = _on_decor(theme)
             slide = prs.slides.add_slide(prs.slide_layouts[SECTION_LAYOUT])
             _set_bg(slide, th)
             _hairline(slide, th, g, g["ruleY"]["section"])

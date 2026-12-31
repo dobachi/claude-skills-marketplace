@@ -1,0 +1,45 @@
+{
+  "name": "bold-band",
+  "aspect": "16:9",
+  "color": {
+    "bg": "FFFFFF",
+    "ink": "1B2433",
+    "muted": "46505F",
+    "accent": "D9480F",
+    "decor": "1F3A6E",
+    "title_ink": "FFFFFF",
+    "head_ink": "1F3A6E",
+    "surface": "F1F4F9",
+    "surface_hi": "E3E9F3",
+    "border": "C5CFDF"
+  },
+  "font": {
+    "heading": "Yu Gothic Medium",
+    "body": "Yu Gothic",
+    "number": "Yu Gothic Medium"
+  },
+  "rule": true,
+  "pageNumbers": true,
+  "grid": {
+    "marginX": 0.92,
+    "top": 0.1,
+    "titleH": 1.02,
+    "gap": 0.42
+  },
+  "size": {
+    "title_max": 30,
+    "title_min": 28
+  },
+  "shape": {
+    "unit": 0.0833,
+    "radius": 0,
+    "line": 0.75
+  },
+  "decor": {
+    "content": "band",
+    "cover": "fill",
+    "section": "fill",
+    "parts": "header",
+    "table": "fill"
+  }
+}
